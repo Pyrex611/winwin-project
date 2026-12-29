@@ -5,12 +5,16 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --winwin-canvas: #FAF8F5;
+    --winwin-ink: #18181B;
+    --winwin-accent: #C4381C;
+    --winwin-accent-hover: #A62E16;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #fafafa;
-    color: #09090b;
+    background-color: var(--winwin-canvas);
+    color: var(--winwin-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

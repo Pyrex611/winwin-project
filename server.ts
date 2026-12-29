@@ -46,7 +46,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`LoomStay server listening on http://0.0.0.0:${PORT}`);
+    console.log(`winwin server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

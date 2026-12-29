@@ -49,7 +49,7 @@ export class SessionStore {
     const welcomeMessage: ConversationMessage = {
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       role: 'assistant',
-      text: 'Describe the stay you are looking for in your own words—destination, dates, who is traveling, and any room or hotel preferences. You can review and edit every extracted filter before clicking Apply.',
+      text: 'Tell me where and when you are traveling, who is coming along, and what matters in your room or hotel. Every extracted requirement appears on the right for review before you run the search.',
       createdAt: nowIso,
     };
 

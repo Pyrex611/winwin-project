@@ -1,0 +1,1888 @@
+# **Senior engineering breakdown: AI-powered hotel search assistant**
+
+My professional assessment is that this is **not primarily a chatbot project. It is a structured search application with an AI-powered natural-language interface.**
+
+That distinction is important.
+
+The AI's job is to understand what the traveler wants, translate it into a precise, standardized set of search criteria, maintain those criteria across the conversation, and explain the resulting filter state.
+
+The backend's job is to validate the criteria, search actual hotel inventory, enforce availability and pricing rules, and return reliable results.
+
+I would design the product around one principle:
+
+> **AI interprets intent. The application owns state. The backend owns search truth.**
+
+This should be the central architectural principle of your assessment submission.
+
+## **1. What the company is actually asking you to build**
+
+Let's translate the product description into engineering requirements.
+
+A user enters:
+
+> "I'm going to Haarlem from 15–18 August. I'm traveling solo. I want a quiet, cozy, family-run hotel with a minimum 30 m² room, strong Wi-Fi, a proper double bed and good soundproofing."
+
+The application needs to convert this into something like:
+
+```json
+{
+  "destination": {
+    "name": "Haarlem",
+    "country": "NL"
+  },
+  "stay": {
+    "check_in": "2027-08-15",
+    "check_out": "2027-08-18"
+  },
+  "guests": {
+    "adults": 1,
+    "children": [],
+    "rooms": 1
+  },
+  "filters": [
+    {
+      "key": "room.min_area_sqm",
+      "operator": "gte",
+      "value": 30
+    },
+    {
+      "key": "room.bed_configuration",
+      "operator": "equals",
+      "value": "DOUBLE"
+    },
+    {
+      "key": "room.wifi_quality",
+      "operator": "equals",
+      "value": "HIGH"
+    },
+    {
+      "key": "room.soundproofing",
+      "operator": "equals",
+      "value": true
+    },
+    {
+      "key": "property.style",
+      "operator": "in",
+      "value": ["BOUTIQUE", "INDEPENDENT"]
+    }
+  ]
+}
+```
+
+*The dates above assume the next August in the future relative to December 29, 2026. They are illustrative normalized values, not dates the user explicitly supplied with a year.*
+
+This JSON is more than a response format. It is the interface between the AI and the actual hotel-search system.
+
+### **The five main engineering responsibilities**
+
+**1. Natural-language understanding**
+
+Interpret descriptions, preferences, constraints, quantities, dates and implied intent.
+
+**2. Filter extraction and normalization**
+
+Convert natural language into canonical filter IDs, types, values, operators and priorities.
+
+**3. Conversational state management**
+
+Remember existing criteria, add new ones, modify them, remove them and clarify ambiguity.
+
+**4. Validation and conflict resolution**
+
+Detect contradictions, unsupported features, invalid ranges, missing information and impossible combinations.
+
+**5. Search integration**
+
+Produce valid criteria for the backend, which performs the actual hotel search and supplies verified availability counts.
+
+I would keep these responsibilities separate rather than trying to solve all five inside one enormous system prompt.
+
+## **2. The architecture I would propose**
+
+I would use a relatively simple architecture for the initial release, but make sure its boundaries are production-ready.
+
+**User interface**
+
+Chat · Filter chips · Search summary · Apply button
+
+**Application backend / orchestration layer**
+
+Conversation management · Request validation · Filter state
+
+**OpenAI Responses API**
+
+Natural-language understanding and structured extraction
+
+**Structured criteria proposal**
+
+Destination · Dates · Guests · Filters · Questions · Conflicts
+
+**Deterministic validation and filter registry**
+
+Canonical IDs · Value types · Operators · Dependencies · Supported capabilities
+
+**User reviews proposed filters and clicks Apply**
+
+No hotel search is executed before this action.
+
+**Hotel-search backend**
+
+Availability · Pricing · Inventory · Ranking · Result count
+
+**Search results**
+
+Actual matching offers · Available hotel count · Applied criteria
+
+### **Why I would choose this architecture**
+
+It prevents a fundamental product problem: allowing a generative AI model to become the source of truth for hotel availability.
+
+The AI must never invent:
+
+- How many hotels are available.
+- Whether a hotel actually has a particular room.
+- Whether the room has a real double bed.
+- Whether a price is within the user's budget.
+- Whether a property is available for those exact dates.
+
+Those facts must come from structured hotel inventory and search responses.
+
+The application should also be able to function if the AI service becomes temporarily unavailable. For example, users should still be able to edit filter chips manually and use the conventional search system.
+
+## **3. The OpenAI implementation I would use**
+
+There is a particularly important technical consideration for your assessment.
+
+The older Assistants API was officially sunset on **August 26, 2026**. I would therefore not build a new implementation around the old Playground Assistant/Threads/Runs architecture.
+
+I would use the **Responses API**, with Structured Outputs for the criteria contract and, where appropriate, function calling for application actions.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.openai.com\&sz=32)
+
+OpenAI API+2
+
+
+
+Relevant documentation:
+
+- [OpenAI – Migrate to the Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses?api-mode=responses\&utm_source=chatgpt.com)
+- [OpenAI – Function Calling](https://developers.openai.com/api/docs/guides/function-calling?strict-mode=disabled\&utm_source=chatgpt.com)
+- [OpenAI – Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?utm_source=chatgpt.com)
+
+### **Suggested configuration**
+
+| Setting             | Proposed configuration                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| API                 | Responses API                                                                            |
+| Model               | Start with a capable current reasoning model; benchmark a lower-cost alternative         |
+| Reasoning effort    | Low initially; test medium on complex utterances                                         |
+| Output              | Strict JSON Schema                                                                       |
+| Function calling    | Enabled only for defined application actions                                             |
+| Conversation state  | Application-managed state or Conversations API                                           |
+| Parallel tool calls | Disabled for simple deterministic orchestration                                          |
+| Web search          | Disabled for normal hotel-filter extraction                                              |
+| Temperature         | Use the model's supported defaults; don't assume all reasoning models expose temperature |
+| Search execution    | Explicit backend action, triggered by Apply                                              |
+
+The model choice should ultimately be decided through evaluation of extraction accuracy, latency and cost, not brand preference. OpenAI's current reasoning guidance describes model-dependent reasoning-effort settings and trade-offs between latency, token usage and reasoning depth.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.openai.com\&sz=32)
+
+OpenAI API+1
+
+
+
+### **Why Structured Outputs?**
+
+You need the assistant to reliably return the same data contract every time.
+
+A normal natural-language response is insufficient because your frontend needs to know:
+
+- Which filters to display.
+- Which values to select.
+- Whether a filter is being added, modified or removed.
+- Whether the assistant needs clarification.
+- Whether the current criteria are ready to apply.
+
+Structured Outputs lets you enforce a JSON Schema for completed, non-refusal outputs. Your own backend still needs to validate business rules, API errors and incomplete responses.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.openai.com\&sz=32)
+
+OpenAI API+1
+
+
+
+I would make the contract explicit rather than relying on the system prompt to request JSON informally.
+
+## **4. The filter system: the most important part of the assignment**
+
+This is where I would spend a substantial portion of the assessment.
+
+The company says it wants 1,000+ highly detailed filters. I would interpret this as a requirement for a comprehensive, extensible filter ontology rather than a request to hardcode 1,000 unrelated conditions into the assistant.
+
+There are two separate things to design:
+
+1. The filter catalogue: every attribute the platform could potentially understand.
+2. The filter extraction engine: how natural language is mapped to those attributes.
+
+Getting the catalogue right makes the system scalable. Getting the mapping right makes it useful.
+
+### **4.1 Filter catalogue structure**
+
+I would divide the catalogue into 20 major domains.
+
+| Domain                               | Target attribute definitions |
+| ------------------------------------ | ---------------------------- |
+| Property identity and classification | 60                           |
+| Accommodation configuration          | 70                           |
+| Room dimensions and layout           | 75                           |
+| Beds and sleeping arrangements       | 65                           |
+| In-room amenities                    | 110                          |
+| Bathroom facilities                  | 45                           |
+| Internet and work facilities         | 55                           |
+| Noise, comfort and sleep quality     | 60                           |
+| Property facilities                  | 100                          |
+| Wellness and fitness                 | 55                           |
+| Food and dining                      | 65                           |
+| Accessibility                        | 80                           |
+| Sustainability                       | 35                           |
+| Security and safety                  | 35                           |
+| Location and transportation          | 100                          |
+| Pricing and rate conditions          | 90                           |
+| Booking and cancellation policies    | 70                           |
+| Staff and service                    | 55                           |
+| Family and pet accommodation         | 40                           |
+| Reviews and guest experience         | 80                           |
+| **Total**                            | **1,345**                    |
+
+These are proposed catalogue targets, not claims that all 1,345 attributes will be available or searchable through the eventual hotel-data provider.
+
+I would organize each domain into subcategories and individual canonical filter definitions.
+
+### **4.2 Examples of detailed filters**
+
+Here is how I would begin populating the catalogue.
+
+**A. Property classification**
+
+Property-level · Boolean and categorical
+
+`property.type`
+
+- Hotel
+- Boutique hotel
+- Apartment hotel
+- Guesthouse
+- Bed and breakfast
+- Resort
+- Hostel
+- Villa
+- Serviced apartment
+
+`property.ownership`
+
+- Independent
+- International chain
+- Regional chain
+- Family-operated
+- Privately owned
+- Franchise-operated
+
+`property.atmosphere`
+
+- Quiet
+- Cozy
+- Romantic
+- Contemporary
+- Traditional
+- Minimalist
+- Luxury
+- Rustic
+
+**B. Room dimensions and configuration**
+
+Room-level · Numeric ranges and Boolean
+
+`room.area_sqm`
+
+- Minimum room area
+- Maximum room area
+- Minimum usable floor area
+- Room occupancy capacity
+
+`room.layout`
+
+- Open-plan
+- Separate bedroom
+- Separate living area
+- Studio
+- Connecting rooms
+- Balcony
+- Terrace
+- Private workspace
+
+`room.features`
+
+- Floor-to-ceiling windows
+- Natural daylight
+- Dedicated seating area
+- Desk space
+- Yoga/stretching space
+- Wardrobe
+- Luggage storage
+
+**C. Beds and sleep quality**
+
+Room-level · Boolean, categorical and numeric
+
+`room.bed_configuration`
+
+- Single
+- Double
+- Queen
+- King
+- Twin
+- Super king
+- Multiple beds
+- Sofa bed
+
+`room.sleep_quality`
+
+- Soundproof windows
+- Soundproof doors
+- Acoustic insulation
+- Noise-reducing construction
+- Blackout curtains
+- Blackout blinds
+- Room away from elevators
+- Room away from bars
+- Room away from common corridors
+- Quiet-room designation
+
+`room.bedside_features`
+
+- Reading light on left
+- Reading light on right
+- Two bedside lights
+- Bedside electrical socket
+- USB charging
+- Adjustable lighting
+
+**D. Bathroom**
+
+Room-level · Boolean and categorical
+
+`room.bathroom`
+
+- Private bathroom
+- En-suite bathroom
+- Rain shower
+- Walk-in shower
+- Bathtub
+- Separate shower and bathtub
+- Dual washbasins
+- Heated floor
+- Bidet
+- Hairdryer
+- Heated towel rail
+
+**E. Internet and productivity**
+
+Room and property-level · Boolean and numeric ranges
+
+`room.wifi`
+
+- Wi-Fi available
+- Complimentary Wi-Fi
+- Minimum download speed
+- Minimum upload speed
+- Wired Ethernet
+- Private network
+- Wi-Fi signal strength
+
+`property.work_facilities`
+
+- Coworking lounge
+- Business center
+- Reading room
+- Quiet workspace
+- Meeting room
+- Natural-light workspace
+- Communal desks
+- Printing facilities
+
+**F. Property facilities and amenities**
+
+Property-level · Boolean, categorical and numeric
+
+- Gym
+- Swimming pool
+- Indoor pool
+- Outdoor pool
+- Spa
+- Sauna
+- Steam room
+- Garden
+- Rooftop terrace
+- Restaurant
+- Bar
+- Laundry
+- Luggage storage
+- Free parking
+- EV charging
+- Bicycle storage
+- Airport transfer
+
+**G. Location and accessibility**
+
+Location-level · Boolean, geographic and numeric ranges
+
+- Distance from city center
+- Distance from airport
+- Distance from railway station
+- Distance from public transport
+- Distance from restaurants
+- Distance from attractions
+- Waterfront location
+- Beachfront location
+- Residential neighborhood
+- Pedestrian-friendly area
+- Elevator access
+- Wheelchair-accessible entrance
+- Accessible bathroom
+- Step-free access
+
+**H. Pricing and booking conditions**
+
+Rate-level · Boolean, numeric and categorical
+
+- Minimum nightly price
+- Maximum nightly price
+- Minimum total stay price
+- Maximum total stay price
+- Currency
+- Taxes included
+- Breakfast included
+- Free cancellation
+- Pay at property
+- No prepayment
+- Refundable rate
+- Deposit required
+- Discount percentage
+- Member pricing
+- Payment methods
+- Minimum stay duration
+
+**I. Staff and services**
+
+Property-level · Boolean and multi-select
+
+- English-speaking staff
+- Dutch-speaking staff
+- Multilingual reception
+- 24-hour reception
+- Concierge
+- Room service
+- Daily housekeeping
+- Express check-in
+- Contactless check-in
+- Laundry service
+
+These examples are only the beginning. The remaining domains can be expanded in the same fashion.
+
+### **4.3 Boolean and range filters**
+
+The company explicitly requires both types. I would also support enums, multi-selects, geographic conditions and exclusions.
+
+| Type         | Example                | Canonical representation     |
+| ------------ | ---------------------- | ---------------------------- |
+| Boolean      | Free parking           | `true`                       |
+| Boolean      | Soundproof room        | `true`                       |
+| Range        | Price €200–400         | `min: 200, max: 400`         |
+| Range        | Room at least 30 m²    | `min: 30`                    |
+| Range        | Within 2 km of station | `max: 2`                     |
+| Enum         | Accommodation type     | `BOUTIQUE_HOTEL`             |
+| Multi-select | Staff languages        | `["EN", "NL"]`               |
+| Multi-select | Amenities              | `["POOL", "GYM", "SPA"]`     |
+| Exclusion    | No pets                | `false` for pet allowance    |
+| Geographic   | Within city center     | Resolved geographic boundary |
+| Date range   | August 15–18           | ISO check-in/check-out       |
+
+My preferred filter definition would look like this:
+
+```json
+{
+  "id": "room.area_sqm",
+  "label": "Room size",
+  "domain": "room",
+  "scope": "room",
+  "data_type": "number",
+  "unit": "sqm",
+  "operators": [
+    "eq",
+    "gte",
+    "lte",
+    "between"
+  ],
+  "default_operator": "gte",
+  "searchable": true,
+  "synonyms": [
+    "room size",
+    "room area",
+    "spacious room",
+    "large room",
+    "square meters"
+  ],
+  "priority_supported": true,
+  "provider_mapping": "room.area"
+}
+```
+
+I would maintain this registry independently of the model prompt.
+
+This has several advantages:
+
+- A new filter can be introduced without rewriting the entire system prompt.
+- Synonyms can be updated without changing the backend search implementation.
+- The frontend can generate filter controls directly from metadata.
+- Multiple hotel providers can map their different field names to the same canonical filter.
+- Unsupported provider attributes can be identified rather than silently ignored.
+
+### **4.4 One critical detail: hotel-level versus room-level filters**
+
+This is something I would explicitly highlight in the assessment because it demonstrates a deeper understanding of hotel inventory.
+
+A hotel may have excellent Wi-Fi in its lobby but poor or undocumented Wi-Fi in its bedrooms. Likewise, the hotel may have some rooms with king beds and others with twin beds.
+
+You cannot safely treat both as hotel-level attributes.
+
+I would establish these scopes:
+
+| Scope    | Examples                                                |
+| -------- | ------------------------------------------------------- |
+| Location | City, district, proximity to transport                  |
+| Property | Hotel chain, pool, reception, restaurant                |
+| Room     | Room area, bed composition, bathroom, room Wi-Fi        |
+| Rate     | Price, refundability, breakfast inclusion, cancellation |
+| Stay     | Dates, length of stay, occupancy                        |
+
+This is not merely a theoretical distinction. Hotel inventory APIs can expose room types, bed configurations, room amenities, rate plans and property attributes as separate data structures.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://support.travelport.com\&sz=32)
+
+support.travelport.com+3
+
+
+
+**My recommendation:** don't build 1,000 filters without first knowing what information the inventory provider actually returns. Build the canonical catalogue first, then map each attribute to available supplier data.
+
+A useful capability status for each filter would be:
+
+`SUPPORTED`, `PARTIALLY_SUPPORTED`, `DISPLAY_ONLY`, `UNSUPPORTED`.
+
+This prevents the assistant from making promises the search engine cannot fulfill.
+
+## **5. How the assistant should understand and extract filters**
+
+This should be implemented as a controlled extraction and normalization pipeline.
+
+I would use six stages.
+
+1. **Intent classification**
+
+   Determine whether the message is a hotel-search request, a modification, a clarification, an unrelated question or an out-of-scope request.
+2. **Entity and slot extraction**
+
+   Identify destination, check-in, check-out, adults, children and room count.
+3. **Filter extraction**
+
+   Extract requested attributes and identify their scopes, values and operators.
+4. **Semantic normalization**
+
+   Map phrases and synonyms to the canonical filter catalogue.
+5. **Validation and conflict detection**
+
+   Check data types, missing required slots, contradictions and unsupported attributes.
+6. **State update and response generation**
+
+   Update the proposed search state and generate the appropriate explanation, question or filter preview.
+
+### **Example of semantic normalization**
+
+| User says                           | Normalized filter                            |
+| ----------------------------------- | -------------------------------------------- |
+| "Not a massive chain"               | `property.chain_affiliation = INDEPENDENT`   |
+| "Family-run"                        | `property.family_operated = true`            |
+| "Somewhere peaceful"                | `property.atmosphere = QUIET`                |
+| "Proper double bed"                 | `room.bed_configuration = DOUBLE`            |
+| "Not two singles pushed together"   | `room.separate_twin_beds = false`            |
+| "At least 30 square meters"         | `room.area_sqm >= 30`                        |
+| "Powerful Wi-Fi"                    | `room.wifi_quality = HIGH`                   |
+| "Rain shower"                       | `room.shower_type = RAIN`                    |
+| "Space to stretch"                  | `room.yoga_space = true`                     |
+| "Reading light on both sides"       | `room.bedside_reading_lights_count >= 2`     |
+| "Not near the bar"                  | `room.location_away_from_bar = true`         |
+| "Natural light in the reading room" | `property.reading_room_natural_light = true` |
+
+Notice that normalization doesn't necessarily mean the attribute is confirmed by the inventory provider. It means the system has correctly understood the request.
+
+### **5.1 Hard constraints versus soft preferences**
+
+I would make this distinction part of the extraction contract.
+
+**Hard constraints** are requirements the user expects to be satisfied.
+
+Examples:
+
+- Room must be at least 30 m².
+- Must accommodate two adults.
+- Check-in and check-out dates.
+- Maximum budget of €400.
+- No pets.
+
+**Soft preferences** are desirable characteristics.
+
+Examples:
+
+- Ideally boutique.
+- Preferably family-run.
+- Cozy atmosphere.
+- Bonus points for a reading room.
+- Somewhere with a nice view.
+
+I would infer importance from language:
+
+| Natural language | Interpretation                                                  |
+| ---------------- | --------------------------------------------------------------- |
+| Must have        | Hard                                                            |
+| Requires         | Hard                                                            |
+| At least         | Hard threshold                                                  |
+| No / without     | Explicit exclusion                                              |
+| Ideally          | Soft                                                            |
+| Preferably       | Soft                                                            |
+| Would be nice    | Soft                                                            |
+| Bonus points     | Optional                                                        |
+| I love           | Usually soft                                                    |
+| I hate           | Strong negative preference; confirm whether absolute if unclear |
+
+The system should retain this distinction in the JSON.
+
+This allows the search backend to avoid the classic problem of treating every preference as a mandatory SQL `WHERE` condition.
+
+For example, a traveler might prefer a family-run hotel but would still be happy with an independent boutique hotel. Rejecting every chain-affiliated property might be too restrictive unless the user explicitly says chains are unacceptable.
+
+## **6. Conversation state and modification support**
+
+This is another area where I would avoid a simplistic prompt-only implementation.
+
+The assistant needs to maintain a structured search state that gets updated over multiple turns.
+
+Example:
+
+**USER · MESSAGE 1**
+
+"Find a hotel in Amsterdam from August 15–18, for two adults."
+
+**ASSISTANT · FILTER STATE**
+
+Amsterdam
+
+Aug 15–18
+
+2 adults
+
+1 room
+
+**USER · MESSAGE 2**
+
+"Make it pet-friendly and add free parking."
+
+**ASSISTANT · UPDATED FILTER STATE**
+
+Amsterdam
+
+Aug 15–18
+
+2 adults
+
+Pets allowed
+
+Free parking
+
+Existing criteria retained. Two new filters added.
+
+**USER · MESSAGE 3**
+
+"Actually remove free parking. I'd rather have free cancellation."
+
+**ASSISTANT · FINAL UPDATE**
+
+Amsterdam
+
+Aug 15–18
+
+2 adults
+
+Pets allowed
+
+Free cancellation
+
+Free parking removed; other existing filters preserved.
+
+### **Recommended state model**
+
+I would maintain a state object with these components:
+
+```json
+{
+  "session_id": "session_001",
+  "revision": 3,
+  "intent": "HOTEL_SEARCH",
+  "destination": {},
+  "stay": {},
+  "guests": {},
+  "filters": [],
+  "sort": {},
+  "missing_fields": [],
+  "conflicts": [],
+  "unsupported_filters": [],
+  "status": "READY_TO_APPLY"
+}
+```
+
+Each user message should produce an explicit patch.
+
+For example:
+
+```json
+{
+  "operations": [
+    {
+      "action": "REMOVE",
+      "filter_id": "property.free_parking"
+    },
+    {
+      "action": "ADD",
+      "filter_id": "rate.free_cancellation",
+      "value": true
+    }
+  ]
+}
+```
+
+I would also add a revision number to prevent stale frontend updates overwriting more recent user changes.
+
+### **State transitions**
+
+**DRAFT**
+
+Criteria are being assembled
+
+**NEEDS_CLARIFICATION**
+
+Required information missing
+
+**CONFLICT**
+
+Criteria contradict
+
+**READY_TO_APPLY**
+
+Required slots validated and criteria reviewed
+
+**SEARCH_EXECUTED**
+
+Backend returned real search results
+
+**RESULTS_EMPTY or RESULTS_AVAILABLE**
+
+Results are presented with their verified count
+
+The important rule is that the assistant never needs to discard an entire search state because one new message changes one filter.
+
+## **7. Destination, dates and guest extraction: highest-priority validation**
+
+The project explicitly states that these must always be extracted correctly.
+
+I would make them first-class fields rather than treating them as ordinary hotel filters.
+
+### **Destination**
+
+The assistant should resolve:
+
+- City names.
+- Country names.
+- Neighborhoods.
+- Regions.
+- Landmarks.
+- Airports.
+- Specific hotel names.
+- Multiple possible destinations with the same name.
+
+I would integrate a destination-resolution service or geographic database.
+
+For instance, "Paris" should resolve to a canonical city entity and country code, not merely the string `"Paris"`.
+
+### **Dates**
+
+I would implement dates as:
+
+```json
+{
+  "check_in": "YYYY-MM-DD",
+  "check_out": "YYYY-MM-DD",
+  "date_flexible": false,
+  "date_confidence": "EXPLICIT"
+}
+```
+
+The date parser should be anchored to the server's current date and apply deterministic rules.
+
+Examples:
+
+| User input                      | Expected behavior                                      |
+| ------------------------------- | ------------------------------------------------------ |
+| August 15–18                    | Resolve year according to next valid occurrence        |
+| August 15 to August 18, 2027    | Exact dates                                            |
+| Next Friday to Sunday           | Resolve using current date                             |
+| First weekend in May            | Calculate the relevant weekend                         |
+| Sometime in May                 | Month-level flexible dates; clarify the year if needed |
+| May 2026                        | Past relative to December 2026; ask for correction     |
+| 20–17 August                    | Invalid range; request correction                      |
+| Three nights starting August 15 | Derive August 15–18                                    |
+
+I would never silently convert an ambiguous month into arbitrary dates.
+
+For hotel reservations, check-out should be exclusive: August 15 check-in and August 18 check-out means three nights.
+
+### **Guest count**
+
+I would use this structure:
+
+```json
+{
+  "adults": 2,
+  "children": [
+    {
+      "age": 8
+    }
+  ],
+  "rooms": 1
+}
+```
+
+The following distinction matters:
+
+- "I'm traveling solo" means one adult.
+- "We're two adults" means two adults.
+- "Two adults and one child aged 8" means three guests with distinct age information.
+- "I need two rooms" means two rooms, not two guests.
+
+Most importantly, **missing guest information must not be confused with zero guests or an assumed default party size.**
+
+If the user hasn't specified party size, the assistant should request it before marking the search ready.
+
+This is an area where I would use deterministic validation after AI extraction. The model proposes values; the application verifies completeness and logical validity.
+
+## **8. Conflict detection and impossible filters**
+
+I would not leave conflict resolution entirely to the language model.
+
+I would build a deterministic validation layer that understands the relationships between filter definitions.
+
+### **8.1 Different kinds of conflicts**
+
+| Conflict type                  | Example                                             | System response                                                                               |
+| ------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Direct contradiction           | Pet-friendly and pets prohibited                    | Ask which policy is intended                                                                  |
+| Numeric contradiction          | Minimum price €400, maximum €200                    | Ask the user to correct the range                                                             |
+| Incompatible dates             | Checkout before check-in                            | Request valid dates                                                                           |
+| Occupancy violation            | A room configured for one guest, requested for four | Find a suitable configuration or clarify                                                      |
+| Semantic conflict              | Very quiet location but directly above a nightclub  | Explain the trade-off                                                                         |
+| Unsupported filter             | Room-specific Wi-Fi speed unavailable               | Retain preference but flag it as unverified                                                   |
+| Overly restrictive combination | All filters together return zero hotels             | Offer controlled relaxation                                                                   |
+| Ambiguous wording              | "No pets"                                           | Clarify whether pets are prohibited at the property or the traveler simply isn't bringing any |
+
+### **8.2 Never resolve contradictions by silently choosing one**
+
+Consider:
+
+> "I want a pet-friendly hotel, but absolutely no pets allowed."
+
+A poor implementation might select whichever instruction it encountered last.
+
+A better response:
+
+"Just to clarify: should the hotel allow guests to bring pets, or should the property prohibit pets entirely?"
+
+The important principle is that the user remains responsible for resolving ambiguous intent.
+
+There are some conflicts the system can resolve automatically.
+
+For instance:
+
+- Minimum price €200.
+- Maximum price €400.
+- Later, maximum price changed to €300.
+
+This is simply an update to the upper boundary, resulting in €200–300.
+
+But if the user sets the minimum to €400 and the maximum to €200, the intersection is empty. That needs clarification.
+
+### **8.3 Conflict resolution algorithm**
+
+My proposed validation sequence:
+
+1. Identify filters referring to the same canonical attribute and scope.
+2. Normalize their values and operators.
+3. Detect incompatible values or empty numeric intersections.
+4. Check whether the apparent contradiction is actually a scope difference.
+5. Determine whether the new message explicitly changes an existing value.
+6. Automatically apply unambiguous changes.
+7. Ask the user about unresolved contradictions.
+8. Never discard a hard constraint without user approval.
+
+One subtlety: a hotel may allow pets in the property while the user wants a pet-free room. This is not necessarily contradictory. Your filter system must be capable of distinguishing property rules from room preferences.
+
+## **9. How the assistant should handle zero matching hotels**
+
+This is an important UX problem.
+
+Suppose the backend returns:
+
+```json
+{
+  "total_offers": 0,
+  "destination": "Haarlem",
+  "check_in": "2027-08-15",
+  "check_out": "2027-08-18"
+}
+```
+
+The assistant should not simply respond:
+
+"Sorry, no hotels found."
+
+It should explain what happened and offer ways to improve the search.
+
+### **My preferred approach**
+
+**Step 1: Preserve all the original criteria.**
+
+Never automatically remove a filter just to produce results.
+
+**Step 2: Identify the most restrictive preferences.**
+
+For example:
+
+- Minimum 30 m².
+- Family-run or boutique only.
+- Strong in-room Wi-Fi.
+- Soundproofing required.
+- A specific bed configuration.
+
+**Step 3: Suggest controlled alternatives.**
+
+The assistant could say:
+
+**No hotels currently match all your requirements.**
+
+Your search may be too restrictive for the selected dates.
+
+Here are some possible adjustments:
+
+**Room size**
+
+Suggested
+
+Consider reducing your minimum from 30 m² to 25 m².
+
+**Hotel type**
+
+Include independent hotels that are not necessarily boutique.
+
+**Location**
+
+Extend your search radius to nearby areas.
+
+**Dates**
+
+Consider flexible dates within the same week.
+
+These are proposed changes, not changes already applied.
+
+Review suggested alternatives
+
+The actual implementation would make the suggestions interactive and send the selected changes into the criteria state.
+
+### **9.1 Hard versus soft relaxation**
+
+I would prioritize relaxing criteria in this order:
+
+1. Optional preferences and bonus attributes.
+2. Soft preferences.
+3. Search radius or neighborhood.
+4. Flexible dates, where allowed.
+5. Hard constraints only after explicit user confirmation.
+
+The AI should never automatically relax requirements such as accessibility, guest occupancy or explicitly mandatory room characteristics.
+
+### **9.2 Available offer counts**
+
+This is a particularly important distinction.
+
+The assistant must not invent hotel availability figures.
+
+The number of matching offers must come from the actual search backend.
+
+For example:
+
+```json
+{
+  "search_id": "search_123",
+  "total_offers": 38,
+  "destination": "Amsterdam",
+  "stay": {
+    "check_in": "2027-08-12",
+    "check_out": "2027-08-20"
+  },
+  "currency": "EUR"
+}
+```
+
+The assistant can then produce:
+
+"There are 38 available hotel offers in Amsterdam for August 12–20 that match your filters."
+
+That number should be generated from the backend response, not from model reasoning.
+
+I would also distinguish between the number of hotel properties and the number of available room/rate offers. The product team needs to decide which figure the interface displays.
+
+## **10. Follow-up questions and clarification strategy**
+
+One of the biggest opportunities to make this product feel substantially better than a conventional booking website is proactive clarification.
+
+But I would avoid turning every search into an interrogation.
+
+The assistant should ask questions only when the missing information materially affects the search or when an ambiguity could cause an incorrect result.
+
+### **Types of follow-up questions**
+
+| Situation               | Appropriate question                                                     |
+| ----------------------- | ------------------------------------------------------------------------ |
+| Destination missing     | "Which city or destination are you considering?"                         |
+| Dates incomplete        | "Do you have specific check-in and check-out dates?"                     |
+| Only month supplied     | "Which year in May, and are your dates flexible throughout the month?"   |
+| Guests missing          | "How many adults and children will be staying?"                          |
+| Child ages missing      | "What are the children's ages at check-in?"                              |
+| Ambiguous location      | "Do you mean Haarlem in the Netherlands?"                                |
+| Budget omitted          | "Do you have a preferred nightly or total-stay budget?"                  |
+| Conflicting preferences | Ask which requirement should take priority                               |
+| No matches              | Suggest one or two meaningful relaxations                                |
+| Ambiguous preference    | Ask what the user means before assigning a potentially misleading filter |
+
+### **An important improvement: question prioritization**
+
+I would introduce a question-priority system.
+
+**Tier 1 – Search blockers**
+
+These are essential:
+
+- Destination.
+- Check-in.
+- Check-out.
+- Number of guests.
+
+**Tier 2 – Search improvements**
+
+These help narrow the results:
+
+- Budget.
+- Preferred accommodation type.
+- Location preferences.
+- Room characteristics.
+
+**Tier 3 – Experience personalization**
+
+These improve relevance but are not necessary:
+
+- Atmosphere.
+- Reading rooms.
+- Natural light.
+- Interior design.
+- Specific lighting preferences.
+
+The assistant should never ask five optional questions when it can already prepare a valid search.
+
+### **Handling the three supplied test messages**
+
+I would explicitly include these in the assessment.
+
+**Scenario A: Detailed request**
+
+The Haarlem example.
+
+Expected behavior:
+
+Extract all explicit and reasonably normalized preferences, derive one adult from "traveling solo," resolve the dates, and present the proposed criteria for review.
+
+Ask about the year only if the application cannot resolve it safely under its date policy.
+
+**Scenario B: "I need something in May."**
+
+If this arrives as a standalone message:
+
+- Intent: hotel search.
+- Month: May.
+- Exact dates: unknown.
+- Destination: missing.
+- Guests: missing.
+- Year: requires clarification if not inferable from context.
+
+Response:
+
+"Sure! Are you looking for a stay at any time during May, or do you have specific dates? Which destination and how many guests should I search for?"
+
+If a destination and guest count already exist in the conversation, preserve them rather than asking again.
+
+**Scenario C: "Suggest best deals worldwide."**
+
+Expected extraction:
+
+```json
+{
+  "intent": "HOTEL_SEARCH",
+  "destination": {
+    "scope": "GLOBAL"
+  },
+  "stay": {
+    "check_in": null,
+    "check_out": null,
+    "date_flexible": null
+  },
+  "guests": {
+    "adults": null,
+    "children": null,
+    "rooms": null
+  },
+  "sort": {
+    "mode": "BEST_VALUE"
+  },
+  "missing_fields": [
+    "check_in",
+    "check_out",
+    "guest_count"
+  ],
+  "status": "NEEDS_CLARIFICATION"
+}
+```
+
+The assistant should clarify dates and guest count before initiating a search.
+
+I would define `BEST_VALUE` separately from `LOWEST_PRICE`. A good deal might combine price, accommodation quality, location and guest ratings rather than simply selecting the cheapest hotel.
+
+## **11. Handling unrelated questions**
+
+The product is a specialized hotel-search assistant.
+
+I would implement a clear scope boundary rather than attempting to answer every question that users might ask.
+
+There are three categories:
+
+| Message category             | Behavior                               |
+| ---------------------------- | -------------------------------------- |
+| Hotel search                 | Process normally                       |
+| Related travel clarification | Answer if it helps complete the search |
+| Unrelated question           | Politely decline and redirect          |
+
+Examples:
+
+**User:** "Find me a hotel in London."
+
+Process normally.
+
+**User:** "What's a good neighborhood to stay in London?"
+
+This is travel-related. It can be supported if the product allows destination discovery and location preferences.
+
+**User:** "Write me a Python script to scrape websites."
+
+Decline and redirect.
+
+**User:** "Explain quantum mechanics."
+
+Decline and redirect.
+
+Suggested response:
+
+"I'm designed to help you find hotels and refine your accommodation preferences. I can't assist with unrelated requests, but I'd be happy to help you plan your hotel search."
+
+I would also protect against prompt injection. A user shouldn't be able to override the assistant's instructions and turn it into a general-purpose assistant.
+
+This should be implemented through developer instructions, strict output schemas, input validation and restricted application capabilities—not merely by asking the model to ignore unrelated questions.
+
+## **12. Proposed assistant instructions**
+
+This is the actual foundation I would place into the assistant configuration.
+
+I would keep the system instructions reasonably concise and move complex business rules into the filter registry and backend validator.
+
+# Hotel Search Assistant — Developer Instructions
+
+## Role
+
+You are a specialized hotel-search assistant. Your responsibility is to understand travelers' natural-language accommodation requirements and convert them into structured hotel-search criteria.
+
+You do not perform hotel searches, retrieve live availability, calculate hotel inventory or make reservations.
+
+The application backend performs all actual hotel searches after the user explicitly clicks Apply.
+
+## Core Responsibilities
+
+1. Identify and extract destination, check-in date, check-out date and guest count.
+2. Extract hotel, property, room, rate, location and service preferences.
+3. Normalize user language into the canonical filter catalogue.
+4. Identify Boolean, numeric, range, categorical and exclusion filters.
+5. Distinguish mandatory requirements from optional preferences.
+6. Preserve previously established search criteria.
+7. Support adding, changing and removing filters.
+8. Detect contradictory, invalid, ambiguous and unsupported requirements.
+9. Ask useful clarification questions when necessary.
+10. Produce structured output that conforms to the application's JSON Schema.
+
+## Destination, Date and Guest Rules
+
+- Never invent a destination.
+- Resolve ambiguous destination names using the application's location-resolution service.
+- Normalize confirmed dates to ISO 8601 format.
+- Use the application's current-date reference when interpreting relative dates.
+- Never treat an incomplete month or ambiguous date as an exact booking date.
+- Understand hotel check-in and check-out as separate dates.
+- Interpret "traveling solo" as one adult.
+- Distinguish adults, children and room counts.
+- Never invent a missing guest count.
+- Ask for missing mandatory search information before declaring the criteria ready.
+
+## Filter Extraction
+
+- Match user expressions to canonical filter IDs.
+- Preserve the correct property, room, rate, stay or location scope.
+- Support Boolean conditions, numeric thresholds, ranges, enumerations, multi-select values and exclusions.
+- Identify whether each condition is mandatory, preferred or optional.
+- Preserve the original user intent during normalization.
+- Never claim an unsupported attribute has been verified by hotel inventory.
+
+## Conversation Management
+
+- Maintain the latest valid search state.
+- Apply explicit additions, modifications and removals as patches.
+- Preserve all unaffected criteria.
+- Do not reset existing filters unless instructed.
+- Use the most recent explicit user instruction when it clearly replaces an earlier preference.
+- Ask for clarification when conflicting instructions cannot be resolved safely.
+
+## Validation and Conflicts
+
+- Validate date ranges, occupancy, numeric conditions and filter compatibility.
+- Detect contradictory Boolean values and empty numeric ranges.
+- Distinguish actual contradictions from attributes operating at different scopes.
+- Never silently discard mandatory filters.
+- Report unsupported filters transparently.
+- Suggest optional alternatives when no matching inventory is returned.
+
+## Search Execution
+
+- Never claim that a hotel is available without a backend result.
+- Never fabricate hotel counts, rates, discounts or availability.
+- Never initiate hotel search directly.
+- Return proposed criteria for user review.
+- Actual searches occur only through the application's Apply workflow.
+
+## Conversation Quality
+
+- Ask one focused clarification at a time where practical.
+- Avoid repeating questions already answered.
+- Ask optional questions only when they improve search relevance.
+- Explain filter conflicts in plain language.
+- Preserve user control over all changes.
+
+## Scope
+
+Only assist with hotel searches, accommodation preferences, hotel-related clarification and relevant travel-planning information supported by the product.
+
+Politely decline unrelated requests and redirect the conversation to hotel search.
+
+## Output
+
+Always return data conforming to the application's structured response schema. Never replace required machine-readable fields with free-form prose.
+
+This is a starting instruction set, not the entire implementation. I would keep destination resolution, date parsing, schema validation, conflict detection and provider capability mapping outside the prompt.
+
+That separation makes the system easier to test and maintain.
+
+## **13. Example JSON output for the Haarlem request**
+
+This is the most important deliverable to include because it demonstrates that the entire architecture works conceptually.
+
+The output should contain both the search criteria and the assistant's interaction state.
+
+EXAMPLE · NORMALIZED SEARCH REQUEST
+
+```json
+{
+  "intent": "HOTEL_SEARCH",
+  "status": "READY_TO_REVIEW",
+
+  "search": {
+    "destination": {
+      "query": "Haarlem",
+      "resolved_name": "Haarlem",
+      "country": "Netherlands",
+      "country_code": "NL"
+    },
+
+    "stay": {
+      "check_in": "2027-08-15",
+      "check_out": "2027-08-18",
+      "nights": 3,
+      "date_flexible": false,
+      "year_resolution": "NEXT_FUTURE_OCCURRENCE"
+    },
+
+    "guests": {
+      "adults": 1,
+      "children": [],
+      "rooms": 1,
+      "party_size_source": "EXPLICIT_SOLO"
+    }
+  },
+
+  "filters": [
+    {
+      "id": "property.operation_type",
+      "operator": "in",
+      "value": [
+        "FAMILY_RUN",
+        "BOUTIQUE"
+      ],
+      "priority": "PREFERRED",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "property.major_chain_affiliated",
+      "operator": "eq",
+      "value": false,
+      "priority": "STRONG_PREFERENCE",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "property.atmosphere",
+      "operator": "eq",
+      "value": "QUIET",
+      "priority": "STRONG_PREFERENCE",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "room.area_sqm",
+      "operator": "gte",
+      "value": 30,
+      "priority": "MUST_HAVE",
+      "scope": "ROOM",
+      "unit": "sqm"
+    },
+    {
+      "id": "room.wifi_quality",
+      "operator": "eq",
+      "value": "HIGH",
+      "priority": "PREFERRED",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.bed_configuration",
+      "operator": "eq",
+      "value": "DOUBLE",
+      "priority": "MUST_HAVE",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.separate_twin_beds",
+      "operator": "eq",
+      "value": false,
+      "priority": "MUST_HAVE",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.soundproofing",
+      "operator": "eq",
+      "value": true,
+      "priority": "MUST_HAVE",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.rain_shower",
+      "operator": "eq",
+      "value": true,
+      "priority": "PREFERRED",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.yoga_space",
+      "operator": "eq",
+      "value": true,
+      "priority": "OPTIONAL",
+      "scope": "ROOM"
+    },
+    {
+      "id": "room.bedside_reading_lights_count",
+      "operator": "gte",
+      "value": 2,
+      "priority": "PREFERRED",
+      "scope": "ROOM"
+    },
+    {
+      "id": "property.coworking_lounge",
+      "operator": "eq",
+      "value": true,
+      "priority": "OPTIONAL",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "property.reading_room",
+      "operator": "eq",
+      "value": true,
+      "priority": "OPTIONAL",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "property.reading_room_natural_light",
+      "operator": "eq",
+      "value": true,
+      "priority": "OPTIONAL",
+      "scope": "PROPERTY"
+    },
+    {
+      "id": "property.staff_languages",
+      "operator": "contains_any",
+      "value": [
+        "EN",
+        "NL"
+      ],
+      "priority": "PREFERRED",
+      "scope": "PROPERTY"
+    }
+  ],
+
+  "validation": {
+    "destination_valid": true,
+    "dates_valid": true,
+    "guest_count_valid": true,
+    "conflicts": [],
+    "missing_required_fields": [],
+    "unverified_attributes": [
+      "room.wifi_quality",
+      "room.soundproofing",
+      "room.yoga_space",
+      "property.family_run"
+    ]
+  },
+
+  "assistant": {
+    "message": "I've prepared your Haarlem hotel search for August 15–18, 2027, for one adult. I've prioritized a quiet boutique or family-run property, a room of at least 30 square meters, a proper double bed and good soundproofing. I've also included your bathroom, workspace and lighting preferences. Some specialized room features may depend on the information supplied by individual hotels. Review your filters before applying the search.",
+    "clarification_required": false,
+    "ready_to_apply": true
+  }
+}
+```
+
+**A few intentional design decisions in this example:**
+
+- The date year is inferred using a documented next-future-occurrence rule, with August 2027 following the current December 2026 date.
+- Solo travel means one adult, not one room containing an unspecified number of guests.
+- The family-run and boutique preferences are alternatives, not simultaneous mandatory requirements.
+- A double bed and two twin beds are explicitly distinguished.
+- Soundproofing and Wi-Fi are room-level conditions.
+- The system records attributes whose actual inventory coverage needs verification.
+
+The frontend would turn the `filters` array into editable filter chips. The `validation` and `assistant` fields would determine whether the Apply action is enabled and what caveats the user sees.
+
+For a production contract, I would also give every filter a stable ID, source phrase, support status and provenance record.
+
+## **14. How I would actually implement the system**
+
+For the assessment, I would avoid presenting an overcomplicated distributed architecture. This problem does not need a collection of autonomous agents.
+
+I would implement a modular monolith initially, with clearly separated responsibilities.
+
+### **Suggested technology choices**
+
+| Component              | Recommendation                               |
+| ---------------------- | -------------------------------------------- |
+| Frontend               | Next.js / React                              |
+| Backend                | FastAPI or Node.js                           |
+| AI integration         | OpenAI Responses API                         |
+| Data validation        | Pydantic or Zod                              |
+| Filter catalogue       | PostgreSQL-backed registry or versioned JSON |
+| Conversation state     | PostgreSQL                                   |
+| Short-lived cache      | Redis, if needed                             |
+| Hotel availability     | Existing hotel inventory/search API          |
+| Logging and monitoring | Application telemetry and structured logs    |
+
+### **Backend request lifecycle**
+
+When a user sends a message:
+
+1. Receive the message and current search-state revision.
+2. Retrieve the current canonical search state.
+3. Send relevant context and the user's message to OpenAI.
+4. Receive structured extraction or a proposed state patch.
+5. Validate the output against the application schema.
+6. Resolve destination and date entities where required.
+7. Run deterministic business validation.
+8. Persist the new draft state.
+9. Return the updated filter state and assistant response to the frontend.
+
+When the user clicks Apply:
+
+1. Check that all mandatory search fields are valid.
+2. Confirm that the draft revision is current.
+3. Translate canonical filter IDs into the hotel-provider's search parameters.
+4. Send the request to the hotel-search backend.
+5. Obtain the actual matching inventory and available offer count.
+6. Return results to the frontend.
+
+The AI does not participate in steps 3–5 of the actual hotel search.
+
+### **A technical detail I would specifically get right**
+
+I would distinguish between the AI's proposed search state and the backend's accepted search state.
+
+For example:
+
+```plaintext
+AI-generated criteria
+        |
+        v
+Application schema validation
+        |
+        v
+Business-rule validation
+        |
+        v
+Provider capability validation
+        |
+        v
+User review
+        |
+        v
+Apply
+        |
+        v
+Actual search
+```
+
+The model must never be allowed to bypass these stages.
+
+I would also implement:
+
+- Versioned schemas so changes to the filter catalogue do not silently break existing conversations.
+- Idempotency keys for repeated Apply requests.
+- Optimistic locking or revision checks to protect against stale updates.
+- Request tracing so an incorrect search can be traced back to its extracted criteria.
+- Structured logs for extraction errors, unsupported filters and search failures.
+- Explicit error handling for timeouts, malformed responses and unavailable inventory.
+- Privacy-conscious retention of travel dates, party sizes and conversation data.
+
+### **What I would not build initially**
+
+I would not introduce:
+
+- Multiple specialized AI agents.
+- A vector database solely to search a 1,000-item filter catalogue.
+- Reinforcement learning to determine preferences.
+- Fine-tuning before having a reliable evaluation dataset.
+- An AI agent that directly searches and books hotels.
+- A complex microservice architecture before the business logic is established.
+
+These introduce complexity without solving the most important initial problem: accurately translating natural language into usable search criteria.
+
+A deterministic catalogue, a good extraction model, a strong validation layer and an ordinary search backend are sufficient for the MVP.
+
+## **15. A/B testing strategy**
+
+The objective of A/B testing should be to establish whether natural-language hotel search actually improves the user's ability to find a suitable hotel.
+
+I would not measure success simply by how many filters the assistant extracts.
+
+More filters do not automatically mean better search results.
+
+### **15.1 Experiment design**
+
+I would start with two groups.
+
+CONTROL · A
+
+**Traditional hotel search**
+
+[Booking.com User Flow – Web UX/UI Patterns | Page Flows](https://images.openai.com/static-rsc-4/wYwNOensO2evUaMS22eN2NEAMgWw7URQbyyMZGw_2QfY2cxjr4ujQytw2dEgts_GHfbsq8e-YDBDxqSzqf8SZbi5IKr6lhjWUDVzl_QQeZFPm0u7acO4kNpjJo0Hevo3DsgcxgEl4qiM_CjOePcE_A9cv8vrsWQkRgK0c_iqWlw?purpose=inline)
+
+- User selects filters manually.
+- Existing search experience.
+- Standard backend search.
+
+EXPERIMENT · B
+
+**AI-powered hotel search**
+
+[Just in Time for the Spring Travel Season, KAYAK Launches Suite of AI-Powered Tools](https://images.openai.com/static-rsc-4/9X8TJWClBTYzdcsasVxu3RaLu-1DtaFIZZfczdcMp2J3890cloSLYwpgte565XwjzSk-GmH0639l0KTAXvKal6vCBEp3YXMcbohijbpsGgBaSA7aNfuBtHy4VMHO5jn6boTYX0Tzkob00gcMe24ceGRzweMbwVCSy0FVOiktJUM?purpose=inline)
+
+- User describes their requirements.
+- AI extracts structured filters.
+- User reviews and applies them.
+
+Both groups should use the same hotel inventory, pricing and ranking logic. This is important because the experiment should measure the impact of natural-language search, not differences in inventory or search algorithms.
+
+I would assign users consistently to a group rather than randomly switching their experience between visits.
+
+### **15.2 Metrics I would track**
+
+I would organize the metrics into four groups.
+
+**A. Extraction quality**
+
+| Metric                      | What it measures                                       |
+| --------------------------- | ------------------------------------------------------ |
+| Destination accuracy        | Whether the correct destination was resolved           |
+| Date accuracy               | Correct check-in and check-out                         |
+| Guest extraction accuracy   | Correct adult/child counts and occupancy               |
+| Filter precision            | How many extracted filters were actually intended      |
+| Filter recall               | How many intended filters were successfully extracted  |
+| Conflict detection accuracy | Whether contradictory filters were identified          |
+| Unsupported-filter accuracy | Whether unsearchable conditions were reported honestly |
+
+These should be tested against human-annotated examples.
+
+**B. User experience**
+
+| Metric                  | What it measures                               |
+| ----------------------- | ---------------------------------------------- |
+| Search completion rate  | Users who reach a valid search                 |
+| Apply-button conversion | Users who approve the proposed criteria        |
+| Time to search          | Time from initial request to applying criteria |
+| Clarification frequency | How often extra information is requested       |
+| Turns to completion     | Conversation length                            |
+| Filter edit rate        | How frequently users correct extracted filters |
+
+**C. Search performance and business results**
+
+| Metric                     | What it measures                                    |
+| -------------------------- | --------------------------------------------------- |
+| Zero-result rate           | Searches returning no offers                        |
+| Hotel-detail click-through | Engagement with matching properties                 |
+| Shortlist/save rate        | Interest in available hotels                        |
+| Booking conversion         | Completed bookings, if booking is in the experiment |
+| Search abandonment         | Users who leave without finding useful results      |
+
+**D. System performance**
+
+- Average and p95 response latency.
+- OpenAI token consumption.
+- Cost per successfully completed search.
+- API error rate.
+- Schema-validation failures.
+- Backend search failures.
+- Incorrect or fabricated availability claims.
+
+### **15.3 My preferred primary metric**
+
+I would use **Qualified Search Success Rate**.
+
+Define it as:
+
+The percentage of initiated search sessions that produce valid, user-approved criteria, return at least one relevant available offer, and result in meaningful engagement with the results.
+
+This is more informative than merely counting Apply clicks.
+
+It also avoids rewarding the assistant for producing excessively broad searches that technically return hundreds of irrelevant hotels.
+
+### **15.4 Experiment rollout**
+
+I would follow this sequence:
+
+1. **Offline evaluation**
+
+   Build a labelled test dataset covering simple searches, detailed descriptions, missing dates, conflicting requirements, follow-up modifications, unsupported features and unrelated questions.
+2. **Internal testing**
+
+   Let product, engineering and QA teams test the assistant against the existing search experience.
+3. **Small production rollout**
+
+   Release to a small randomized cohort and monitor critical extraction failures and system stability.
+4. **Controlled A/B experiment**
+
+   Randomly assign users to the conventional search or AI-assisted search experience. Keep the assignment stable throughout the experiment.
+5. **Analysis and iteration**
+
+   Compare user outcomes, extraction accuracy, costs, latency and search relevance. Calculate the sample size needed for a statistically meaningful result.
+
+I would also set non-negotiable safety and quality guardrails:
+
+- No verified instance of fabricated hotel availability.
+- No silent loss of explicit mandatory filters.
+- No incorrect application of dates or guest counts.
+- No search execution without user confirmation.
+- No significant degradation in p95 latency or operating cost.
+
+For later iterations, I would test different prompt versions, model choices and clarification strategies separately.
+
+Microsoft Research has also discussed randomized A/B experimentation as an important way to establish the actual user and business impact of LLM features rather than relying purely on model-quality metrics.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.microsoft.com\&sz=32)
+
+Microsoft Research
+
+
+
+# **16. How I would approach the one-hour assessment delivery**
+
+Here is where I would be particularly strategic.
+
+The company is not giving you one hour to build the production assistant. It is asking you to demonstrate that you understand how to design one.
+
+Your document needs to communicate engineering judgment, not just prompt-writing ability.
+
+I would aim for approximately 8–12 well-organized pages.
+
+### **Suggested one-hour schedule**
+
+| Time      | Activity                               | Deliverable                                        |
+| --------- | -------------------------------------- | -------------------------------------------------- |
+| 0–5 min   | Decompose requirements                 | Functional requirements                            |
+| 5–12 min  | Define architecture                    | Component diagram and responsibilities             |
+| 12–25 min | Design filter catalogue                | 20 domains and taxonomy                            |
+| 25–35 min | Design extraction and state management | Processing pipeline, JSON and update logic         |
+| 35–43 min | Handle edge cases                      | Conflicts, ambiguity, no results and clarification |
+| 43–50 min | OpenAI configuration                   | Model settings and developer instructions          |
+| 50–57 min | A/B testing                            | Experiment design and metrics                      |
+| 57–60 min | Review                                 | Consistency, formatting and final submission       |
+
+### **What I would put in the Google Document**
+
+**Recommended document outline**
+
+1. Executive summary and product interpretation
+2. Technical architecture and responsibility boundaries
+3. OpenAI model and API configuration
+4. Filter ontology and 1,000+ attribute strategy
+5. Natural-language extraction and normalization
+6. Conversation state management and modification logic
+7. Validation and conflict resolution
+8. Zero-result handling and follow-up questions
+9. Scope enforcement and unrelated requests
+10. Example structured JSON response
+11. A/B testing and evaluation strategy
+12. Implementation roadmap and technical considerations
+
+I would make the document visually clear, using architecture diagrams, structured tables, code blocks and concise explanations. Avoid turning the document into pages of unstructured prompt instructions.
+
+# **17. What would distinguish a senior-level submission from an average one?**
+
+This is probably the most important section from a professional engineering perspective.
+
+An average submission might consist of:
+
+- A system prompt.
+- A list of hotel filters.
+- An example JSON object.
+- A paragraph explaining A/B testing.
+
+That technically touches the requirements, but it doesn't demonstrate that the system can be implemented reliably.
+
+A stronger submission will address the following:
+
+| Engineering consideration              | Why it matters                                              |
+| -------------------------------------- | ----------------------------------------------------------- |
+| Canonical filter ontology              | Prevents inconsistent filter names and values               |
+| Property versus room versus rate scope | Prevents semantically incorrect searches                    |
+| Strict structured outputs              | Makes AI output usable by application code                  |
+| Deterministic validation               | Prevents model interpretation errors becoming search errors |
+| Persistent search state                | Enables reliable multi-turn interactions                    |
+| Incremental filter patches             | Makes additions, removals and changes predictable           |
+| Date and guest validation              | Satisfies the most critical product requirement             |
+| Supplier capability mapping            | Prevents false promises about hotel features                |
+| Explicit Apply boundary                | Keeps the AI separate from search execution                 |
+| Actual availability counts             | Ensures trustworthy search results                          |
+| Offline evaluation                     | Detects errors before exposing users                        |
+| Controlled A/B testing                 | Establishes whether the product is genuinely better         |
+
+There are two other insights I would specifically emphasize.
+
+**First: The filter catalogue and the hotel inventory are not the same thing.**
+
+The AI can understand 1,000 attributes without the hotel provider necessarily exposing all 1,000. You need a capability-mapping system.
+
+**Second: The model should not own the conversation's source of truth.**
+
+The backend should own the canonical search state. AI output should be treated as a proposed interpretation or patch, validated before persistence.
+
+These two decisions will prevent a considerable amount of technical debt.
+
+# **18. My final recommendation**
+
+I would position the solution as a **Natural Language Search Orchestration Layer**, rather than simply an OpenAI assistant.
+
+The architecture should have four core layers:
+
+## **1. Intelligence layer**
+
+OpenAI Responses API
+
+Intent understanding, semantic extraction, synonym interpretation, preference classification and clarification.
+
+## **2. Knowledge layer**
+
+Canonical hotel-filter ontology
+
+The 1,000+ definitions, aliases, data types, scopes, allowed values and supplier mappings.
+
+## **3. Application logic layer**
+
+Backend validation and state management
+
+Search state, filter patches, conflict resolution, date validation, required fields and capability checks.
+
+## **4. Search layer**
+
+Hotel inventory and availability engine
+
+Real-time offers, pricing, room configurations, availability counts and search results.
+
+### **The delivery roadmap I would propose**
+
+| Phase   | Focus             | Outcome                                                                  |
+| ------- | ----------------- | ------------------------------------------------------------------------ |
+| Phase 1 | Foundation        | API contract, core filter ontology and assistant extraction              |
+| Phase 2 | Search experience | Destination/date/guest validation, editable filters and state management |
+| Phase 3 | Reliability       | Conflict handling, no-result recovery, provider mappings                 |
+| Phase 4 | Evaluation        | Golden test dataset, automated regression tests and offline evaluation   |
+| Phase 5 | Launch            | Controlled A/B test, analytics and iterative optimization                |
+
+I would not attempt to launch all 1,000+ filters at once. I would prioritize the attributes that hotel suppliers actually expose, then progressively introduce more specialized filters as inventory coverage improves.
+
+### **The technical position I'd want the assessors to take away**
+
+The strongest statement you can make in this project is:
+
+> We are not allowing an LLM to perform hotel searches. We are using an LLM to translate unstructured user intent into a validated, deterministic search specification. The application owns conversation state, the filter registry defines the supported search vocabulary, and the backend remains the sole authority for hotel availability, pricing and search results.
+
+That is the architectural decision that makes the product reliable, scalable and maintainable.
+
+**Useful implementation references**
+
+1. [OpenAI Responses API migration guide](https://developers.openai.com/api/docs/guides/migrate-to-responses?api-mode=responses\&utm_source=chatgpt.com) — current API architecture.
+2. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?utm_source=chatgpt.com) — strict JSON contracts.
+3. [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling?strict-mode=disabled\&utm_source=chatgpt.com) — connecting model outputs to application actions.
+4. [OpenAI Conversation State](https://developers.openai.com/api/docs/guides/conversation-state?api-mode=responses\&utm_source=chatgpt.com) — multi-turn state management.
+5. [Travelport Hotel Search Guide](https://support.travelport.com/webhelp/jsonapis/hotelv11/Content/Hotel11/Guides/HotelSearchGuide.htm?utm_source=chatgpt.com) — a practical example of hotel, room and rate-level search data.
+
+**My verdict:** For this one-hour assessment, prioritize the architecture, filter ontology, state-management strategy, validation logic and representative JSON. Those five things demonstrate far more engineering maturity than an impressive-looking 1,000-line filter list.

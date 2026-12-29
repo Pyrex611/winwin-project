@@ -23,7 +23,7 @@ export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
 
 function buildSystemInstruction(nowIso: string, timezone: string): string {
   const todayStr = nowIso.slice(0, 10);
-  return `You are LoomStay's Hotel Search Intent Extractor. Translate traveler messages into structured search-state patch operations.
+  return `You are winwin's Hotel Search Intent Extractor. Translate traveler messages into structured search-state patch operations.
 
 STRICT SCOPE & SAFETY:
 - You ONLY help with hotel/accommodation search, dates, guests, destinations, and stay filters.
@@ -233,8 +233,7 @@ export class GeminiIntentExtractor implements IntentExtractor {
 
   async extract(input: ExtractionInput): Promise<ExtractionResult> {
     const started = Date.now();
-    const isComplexPrompt = input.userMessage.length > 140;
-    const thinkingLevel = isComplexPrompt ? 'medium' : 'low';
+    const thinkingLevel = 'low';
 
     const promptText = `CURRENT SEARCH STATE:\n${serializeCompactState(input.currentState)}\n\nLATEST USER MESSAGE:\n"""${input.userMessage}"""`;
 

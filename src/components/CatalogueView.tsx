@@ -63,26 +63,25 @@ export function CatalogueView({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div>
-          <p className="font-mono-nums text-xs text-zinc-500">
+          <p className="font-mono-nums text-xs text-stone-500">
             Catalogue v{CATALOGUE_VERSION} · {FILTER_CATALOGUE.length} canonical
-            definitions across 15 domains
+            definitions across 15 active domains (1,345-attribute 20-domain target)
           </p>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-zinc-950">
+          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-stone-950">
             Canonical Filter Ontology
           </h1>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-600">
+          <p className="mt-1 max-w-2xl text-sm text-stone-600">
             Every filter carries explicit scope, data type, allowed operators,
-            natural-language synonyms, and honest support status. Designed to scale
-            past 1,000+ supplier attributes without changing the state contract.
+            natural-language synonyms, and honest supplier support status.
           </p>
         </div>
 
         <button
           type="button"
           onClick={onSwitchToSearch}
-          className="rounded-lg bg-[#0F4C5C] px-4 py-2 text-xs font-medium text-white hover:bg-[#0B3A46] cursor-pointer"
+          className="rounded-lg bg-[#C4381C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#A62E16] cursor-pointer"
         >
           Back to Search Workspace
         </button>
@@ -92,7 +91,7 @@ export function CatalogueView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative min-w-[260px] flex-1 max-w-md">
           <Search
-            className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-zinc-400"
+            className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-stone-400"
             aria-hidden="true"
           />
           <input
@@ -101,14 +100,14 @@ export function CatalogueView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search IDs, labels, domains, or synonyms…"
             aria-label="Filter canonical catalogue"
-            className="w-full rounded-lg border border-zinc-200 bg-white py-2 pr-3 pl-9 text-sm text-zinc-900 focus:border-[#0F4C5C] focus:outline-none"
+            className="w-full rounded-lg border border-stone-200 bg-white py-2 pr-3 pl-9 text-sm text-stone-900 focus:border-[#C4381C] focus:outline-none"
           />
         </div>
 
         <div
           role="group"
           aria-label="Scope filter"
-          className="flex items-center gap-1 rounded-lg bg-zinc-100 p-1"
+          className="flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-100 p-1"
         >
           {(['ALL', 'PROPERTY', 'ROOM', 'RATE', 'LOCATION'] as const).map(
             (scope) => (
@@ -118,8 +117,8 @@ export function CatalogueView({
                 onClick={() => setScopeFilter(scope)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                   scopeFilter === scope
-                    ? 'bg-white text-zinc-950 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-white text-stone-950 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
                 {scope === 'ALL' ? 'All scopes' : scope.toLowerCase()}
@@ -130,10 +129,10 @@ export function CatalogueView({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
+            <tr className="border-b border-stone-200 bg-[#FAF8F5] text-stone-500">
               <th className="px-4 py-3 font-medium">Canonical ID &amp; Label</th>
               <th className="px-4 py-3 font-medium">Scope</th>
               <th className="px-4 py-3 font-medium">Type &amp; Operators</th>
@@ -142,25 +141,25 @@ export function CatalogueView({
               <th className="px-4 py-3 text-right font-medium">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
+          <tbody className="divide-y divide-stone-100">
             {filtered.map((def) => {
               const isAdded = activeFilterIds.has(def.id);
               return (
-                <tr key={def.id} className="hover:bg-zinc-50/70">
+                <tr key={def.id} className="hover:bg-[#FAF8F5]/70">
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-zinc-900">{def.label}</p>
-                    <p className="font-mono-nums text-[11px] text-zinc-500">
+                    <p className="font-semibold text-stone-900">{def.label}</p>
+                    <p className="font-mono-nums text-[11px] text-stone-500">
                       {def.id} · {def.domain}
                     </p>
                   </td>
-                  <td className="px-4 py-3 font-medium text-zinc-700">
+                  <td className="px-4 py-3 font-medium text-stone-700">
                     {def.scope}
                   </td>
-                  <td className="px-4 py-3 font-mono-nums text-zinc-600">
+                  <td className="px-4 py-3 font-mono-nums text-stone-600">
                     {def.dataType} ({def.operators.join(', ')})
                     {def.unit ? ` · ${def.unit}` : ''}
                   </td>
-                  <td className="max-w-xs px-4 py-3 text-zinc-500">
+                  <td className="max-w-xs px-4 py-3 text-stone-500">
                     {def.synonyms.join(', ')}
                   </td>
                   <td className="px-4 py-3">
@@ -182,9 +181,9 @@ export function CatalogueView({
                         await onAddFilter([buildOp(def)]);
                         onSwitchToSearch();
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 hover:border-[#C4381C]/50 hover:bg-[#FDF6F4] disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      <Plus className="h-3 w-3 text-[#C4381C]" aria-hidden="true" />
                       {isAdded ? 'Active' : 'Add'}
                     </button>
                   </td>

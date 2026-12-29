@@ -1,5 +1,5 @@
 import { Building2, Check, Info, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   HotelOffer,
   HotelSearchResult,
@@ -14,12 +14,28 @@ interface ResultsSectionProps {
   isUpdating: boolean;
 }
 
+interface PropertyGroup {
+  propertyId: string;
+  propertyName: string;
+  city: string;
+  country: string;
+  neighborhood: string;
+  propertyType: string;
+  distanceToCenterKm: number;
+  rating: number;
+  reviewCount: number;
+  imageUrl: string;
+  highlights: string[];
+  demoLabel: string;
+  offers: HotelOffer[];
+}
+
 function OfferImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
 
   if (failed || !src) {
     return (
-      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 text-zinc-500">
+      <div className="flex aspect-[4/3] h-full w-full flex-col items-center justify-center bg-gradient-to-br from-stone-100 to-stone-200 text-stone-500">
         <Building2 className="h-8 w-8 stroke-[1.5]" aria-hidden="true" />
         <span className="mt-1.5 text-xs font-medium">Demo Property</span>
       </div>
@@ -32,109 +48,126 @@ function OfferImage({ src, alt }: { src: string; alt: string }) {
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className="aspect-[4/3] w-full object-cover"
+      className="aspect-[4/3] h-full w-full object-cover"
     />
   );
 }
 
-function OfferCard({
-  offer,
+function PropertyGroupCard({
+  group,
   nights,
 }: {
-  offer: HotelOffer;
+  group: PropertyGroup;
   nights: number;
 }) {
+  const lead = group.offers[0];
+
   return (
-    <article className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr]">
-        <div className="bg-zinc-100">
-          <OfferImage
-            src={offer.imageUrl}
-            alt={`${offer.propertyName} — ${offer.roomName}`}
-          />
+    <article className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr]">
+        <div className="bg-stone-100">
+          <OfferImage src={group.imageUrl} alt={group.propertyName} />
         </div>
 
-        <div className="flex flex-col justify-between gap-4 p-4 sm:p-5">
+        <div className="flex flex-col justify-between gap-3.5 p-4 sm:p-5">
           <div>
+            {/* Property Header */}
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs text-zinc-500">
-                  {offer.city}, {offer.country} · {offer.neighborhood} ·{' '}
-                  <span className="capitalize">{offer.propertyType}</span>
+                <p className="text-xs text-stone-500">
+                  {group.city}, {group.country} · {group.neighborhood} ·{' '}
+                  <span className="capitalize">{group.propertyType}</span> ·{' '}
+                  <span className="font-mono-nums">
+                    {group.distanceToCenterKm} km to center
+                  </span>
                 </p>
-                <h3 className="font-display mt-0.5 text-base font-semibold text-zinc-950">
-                  {offer.propertyName}
+                <h3 className="font-display mt-0.5 text-base font-semibold text-stone-950">
+                  {group.propertyName}
                 </h3>
               </div>
 
               <div className="text-right">
-                <p className="font-mono-nums text-sm font-semibold text-zinc-950">
-                  {offer.rating.toFixed(1)} / 10
+                <p className="font-mono-nums text-sm font-bold text-stone-950">
+                  {group.rating.toFixed(1)}{' '}
+                  <span className="text-xs font-normal text-stone-400">/ 10</span>
                 </p>
-                <p className="font-mono-nums text-[11px] text-zinc-500">
-                  {offer.reviewCount} reviews
+                <p className="font-mono-nums text-[11px] text-stone-500">
+                  {group.reviewCount} reviews
                 </p>
               </div>
             </div>
 
-            {/* Matched Room + Rate Offer Chain */}
-            <div className="mt-3 border-t border-zinc-100 pt-3">
-              <p className="text-sm font-medium text-zinc-900">
-                {offer.roomName}{' '}
-                <span className="font-normal text-zinc-500">
-                  · {offer.rateName}
-                </span>
-              </p>
-              <p className="font-mono-nums mt-1 text-xs text-zinc-600">
-                {offer.roomAreaSqm} m² · {offer.bedConfiguration} bed ·{' '}
-                {offer.separateTwinBeds ? 'joined twins' : 'single continuous mattress'} ·{' '}
-                {offer.distanceToCenterKm} km to center
-              </p>
+            {/* Property Highlights */}
+            <p className="mt-2 text-xs text-stone-600">
+              {group.highlights.join(' · ')}
+            </p>
 
-              <p className="mt-2 text-xs text-zinc-600">
-                {offer.highlights.join(' · ')}
-              </p>
+            {/* Preference Summary from Top Qualifying Offer */}
+            {(lead.matchedPreferences.length > 0 ||
+              lead.missedPreferences.length > 0) && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                {lead.matchedPreferences.length > 0 && (
+                  <span className="inline-flex items-center gap-1 font-medium text-[#C4381C]">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Matched {lead.matchedPreferences.length} of{' '}
+                    {lead.matchedPreferences.length + lead.missedPreferences.length}{' '}
+                    preferences
+                  </span>
+                )}
+                {lead.missedPreferences.length > 0 && (
+                  <span className="text-stone-500">
+                    Missing: {lead.missedPreferences.map((m) => m.label).join(', ')}
+                  </span>
+                )}
+              </div>
+            )}
 
-              {(offer.matchedPreferences.length > 0 ||
-                offer.missedPreferences.length > 0) && (
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                  {offer.matchedPreferences.length > 0 && (
-                    <span className="inline-flex items-center gap-1 font-medium text-[#0F4C5C]">
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Matched {offer.matchedPreferences.length} of{' '}
-                      {offer.matchedPreferences.length +
-                        offer.missedPreferences.length}{' '}
-                      preferences
-                    </span>
-                  )}
-                  {offer.missedPreferences.length > 0 && (
-                    <span className="text-zinc-500">
-                      Missing:{' '}
-                      {offer.missedPreferences.map((m) => m.label).join(', ')}
-                    </span>
-                  )}
+            {/* Qualifying Room & Rate Options (Grouped cleanly inside the property card) */}
+            <div className="mt-3.5 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-[#FAF8F5]">
+              {group.offers.map((offer) => (
+                <div
+                  key={offer.offerId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-stone-900 sm:text-sm">
+                      {offer.roomName}{' '}
+                      <span className="font-normal text-stone-500">
+                        · {offer.rateName}
+                      </span>
+                    </p>
+                    <p className="font-mono-nums mt-0.5 text-[11px] text-stone-500">
+                      {offer.roomAreaSqm} m² · {offer.bedConfiguration} bed ·{' '}
+                      {offer.separateTwinBeds
+                        ? 'joined twins'
+                        : 'single continuous mattress'}{' '}
+                      ·{' '}
+                      {offer.freeCancellation ? 'Free cancellation' : 'Non-refundable'}
+                    </p>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <p className="font-mono-nums text-sm font-bold text-stone-950 sm:text-base">
+                      €{offer.totalPriceEur}{' '}
+                      <span className="text-[11px] font-normal text-stone-500">
+                        ({nights} {nights === 1 ? 'night' : 'nights'})
+                      </span>
+                    </p>
+                    <p className="font-mono-nums text-[11px] text-stone-500">
+                      €{offer.nightlyPriceEur} / night
+                    </p>
+                  </div>
                 </div>
-              )}
+              ))}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-zinc-100 pt-3">
-            <span className="text-[11px] font-medium text-zinc-500">
-              {offer.demoLabel}
+          <div className="flex items-center justify-between text-[11px] text-stone-400">
+            <span>{group.demoLabel}</span>
+            <span className="font-mono-nums">
+              {group.offers.length}{' '}
+              {group.offers.length === 1 ? 'qualifying rate' : 'qualifying rates'}
             </span>
-
-            <div className="text-right">
-              <p className="font-mono-nums text-lg font-bold text-zinc-950">
-                €{offer.totalPriceEur}{' '}
-                <span className="text-xs font-normal text-zinc-500">
-                  total ({nights} {nights === 1 ? 'night' : 'nights'})
-                </span>
-              </p>
-              <p className="font-mono-nums text-xs text-zinc-500">
-                €{offer.nightlyPriceEur} / night ·{' '}
-                {offer.freeCancellation ? 'Free cancellation' : 'Non-refundable'}
-              </p>
-            </div>
           </div>
         </div>
       </div>
@@ -153,12 +186,39 @@ export function ResultsSection({
     null,
   );
 
+  const groupedProperties = useMemo<PropertyGroup[]>(() => {
+    const map = new Map<string, PropertyGroup>();
+    for (const offer of result.offers) {
+      const existing = map.get(offer.propertyId);
+      if (existing) {
+        existing.offers.push(offer);
+      } else {
+        map.set(offer.propertyId, {
+          propertyId: offer.propertyId,
+          propertyName: offer.propertyName,
+          city: offer.city,
+          country: offer.country,
+          neighborhood: offer.neighborhood,
+          propertyType: offer.propertyType,
+          distanceToCenterKm: offer.distanceToCenterKm,
+          rating: offer.rating,
+          reviewCount: offer.reviewCount,
+          imageUrl: offer.imageUrl,
+          highlights: offer.highlights,
+          demoLabel: offer.demoLabel,
+          offers: [offer],
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [result.offers]);
+
   return (
     <section aria-label="Search results" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3.5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-base font-semibold text-zinc-950">
+            <h2 className="font-display text-base font-semibold text-stone-950">
               <span className="font-mono-nums">{result.matchedProperties}</span>{' '}
               {result.matchedProperties === 1 ? 'property' : 'properties'} ·{' '}
               <span className="font-mono-nums">{result.matchedOffers}</span>{' '}
@@ -167,20 +227,20 @@ export function ResultsSection({
             </h2>
             {isStale && (
               <span className="text-xs font-medium text-amber-700">
-                · Criteria modified since this search (click Apply to refresh)
+                · Criteria modified since this search (click Apply search to refresh)
               </span>
             )}
           </div>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500">
             <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Demo inventory · Counts come from the deterministic backend evaluator,
             not the language model.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-zinc-500">
+        <div className="flex items-center gap-2 text-xs text-stone-500">
           {feedbackSent ? (
-            <span className="font-medium text-[#0F4C5C]">Feedback recorded</span>
+            <span className="font-medium text-[#C4381C]">Feedback recorded</span>
           ) : (
             <>
               <span>Helpful results?</span>
@@ -190,7 +250,7 @@ export function ResultsSection({
                   setFeedbackSent('helpful');
                   await onSendFeedback('helpful');
                 }}
-                className="rounded border border-zinc-200 px-2 py-1 text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                className="rounded border border-stone-200 bg-white px-2 py-1 text-stone-700 hover:bg-stone-50 cursor-pointer"
               >
                 Yes
               </button>
@@ -200,7 +260,7 @@ export function ResultsSection({
                   setFeedbackSent('needs_work');
                   await onSendFeedback('needs_work');
                 }}
-                className="rounded border border-zinc-200 px-2 py-1 text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                className="rounded border border-stone-200 bg-white px-2 py-1 text-stone-700 hover:bg-stone-50 cursor-pointer"
               >
                 Needs work
               </button>
@@ -209,16 +269,15 @@ export function ResultsSection({
         </div>
       </div>
 
-      {result.offers.length === 0 ? (
-        <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-6">
+      {groupedProperties.length === 0 ? (
+        <div className="space-y-4 rounded-xl border border-stone-200 bg-white p-6">
           <div>
-            <h3 className="font-display text-base font-semibold text-zinc-950">
+            <h3 className="font-display text-base font-semibold text-stone-950">
               No matching offers in the demo inventory
             </h3>
-            <p className="mt-1 text-sm text-zinc-600">
+            <p className="mt-1 text-sm text-stone-600">
               Your original criteria have been preserved untouched. Approve one of
-              these counterfactual relaxations below, then click Apply again to
-              re-run the search.
+              these counterfactual relaxations below, then click Apply search again.
             </p>
           </div>
 
@@ -227,23 +286,23 @@ export function ResultsSection({
               {result.noResultSuggestions.map((sug) => (
                 <div
                   key={sug.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4"
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-stone-200 bg-[#FAF8F5] p-4"
                 >
                   <div>
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
                       <Sparkles
-                        className="h-3.5 w-3.5 text-[#0F4C5C]"
+                        className="h-3.5 w-3.5 text-[#C4381C]"
                         aria-hidden="true"
                       />
                       {sug.title}
                     </p>
-                    <p className="mt-1 text-xs text-zinc-600">{sug.description}</p>
+                    <p className="mt-1 text-xs text-stone-600">{sug.description}</p>
                   </div>
                   <button
                     type="button"
                     disabled={isUpdating}
                     onClick={() => void onApplySuggestion(sug.operations)}
-                    className="self-start rounded-md border border-[#0F4C5C] bg-white px-3 py-1.5 text-xs font-medium text-[#0F4C5C] hover:bg-[#0F4C5C] hover:text-white transition-colors cursor-pointer"
+                    className="self-start rounded-md border border-[#C4381C] bg-white px-3 py-1.5 text-xs font-semibold text-[#C4381C] transition-colors hover:bg-[#C4381C] hover:text-white cursor-pointer"
                   >
                     Approve &amp; stage change
                   </button>
@@ -251,7 +310,7 @@ export function ResultsSection({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-stone-500">
               Try clearing one or more mandatory filters or switching destination to
               Worldwide.
             </p>
@@ -259,10 +318,10 @@ export function ResultsSection({
         </div>
       ) : (
         <div className="space-y-4">
-          {result.offers.map((offer) => (
-            <OfferCard
-              key={offer.offerId}
-              offer={offer}
+          {groupedProperties.map((group) => (
+            <PropertyGroupCard
+              key={group.propertyId}
+              group={group}
               nights={result.nights}
             />
           ))}

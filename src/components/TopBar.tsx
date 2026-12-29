@@ -16,30 +16,37 @@ export function TopBar({
   isResetting,
 }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-3 sm:gap-8 sm:px-6 sm:py-3.5">
+    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-3 sm:gap-8 sm:px-6">
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             onSelectView('search');
           }}
-          className="font-display text-base font-bold tracking-tight text-zinc-950 sm:text-lg whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-stone-950 sm:text-lg whitespace-nowrap shrink-0"
         >
-          LoomStay
+          <img
+            src="/favicons/favicon.svg"
+            alt=""
+            width={20}
+            height={20}
+            className="h-5 w-5 shrink-0"
+          />
+          <span>winwin</span>
         </a>
 
         <nav
           aria-label="Primary"
-          className="flex items-center gap-3 text-xs font-medium sm:gap-6 sm:text-sm"
+          className="flex items-center gap-3.5 text-xs font-medium sm:gap-7 sm:text-sm"
         >
           <button
             type="button"
             onClick={() => onSelectView('search')}
             className={`border-b-2 py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeView === 'search'
-                ? 'border-[#0F4C5C] text-zinc-950'
-                : 'border-transparent text-zinc-500 hover:text-zinc-900'
+                ? 'border-[#C4381C] text-stone-950'
+                : 'border-transparent text-stone-500 hover:text-stone-900'
             }`}
           >
             Search<span className="hidden md:inline"> Workspace</span>
@@ -49,8 +56,8 @@ export function TopBar({
             onClick={() => onSelectView('catalogue')}
             className={`border-b-2 py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeView === 'catalogue'
-                ? 'border-[#0F4C5C] text-zinc-950'
-                : 'border-transparent text-zinc-500 hover:text-zinc-900'
+                ? 'border-[#C4381C] text-stone-950'
+                : 'border-transparent text-stone-500 hover:text-stone-900'
             }`}
           >
             Catalogue
@@ -60,8 +67,8 @@ export function TopBar({
             onClick={() => onSelectView('architecture')}
             className={`border-b-2 py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeView === 'architecture'
-                ? 'border-[#0F4C5C] text-zinc-950'
-                : 'border-transparent text-zinc-500 hover:text-zinc-900'
+                ? 'border-[#C4381C] text-stone-950'
+                : 'border-transparent text-stone-500 hover:text-stone-900'
             }`}
           >
             Spec
@@ -73,9 +80,9 @@ export function TopBar({
             type="button"
             onClick={onResetSearch}
             disabled={isResetting}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:opacity-50 sm:px-3.5 sm:py-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:border-stone-300 hover:bg-stone-50 disabled:opacity-50 sm:px-3.5 sm:py-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RotateCcw className="h-3.5 w-3.5 text-stone-600" aria-hidden="true" />
             <span className="hidden sm:inline">New search</span>
             <span className="sm:hidden">Reset</span>
           </button>

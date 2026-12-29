@@ -14,7 +14,7 @@ export interface ExamplePrompt {
 export const ASSESSMENT_EXAMPLES: ExamplePrompt[] = [
   {
     id: 'haarlem-detailed',
-    label: 'Haarlem detailed stay',
+    label: 'Haarlem boutique stay',
     text: 'Hey! Going to Haarlem 15-18 Aug. I am traveling solo and looking for a quiet, cozy hotel — ideally something family-run or boutique, not a big chain. The room should be at least 30 square meters, with strong in-room Wi-Fi, a real double bed (not two twins pushed together), and good soundproofing — I hate hearing hallway noise or the bar downstairs. I’d love a rain shower, some floor space to stretch or do yoga, and a reading light on both sides of the bed. Bonus points if there’s a coworking-style lounge or reading room with natural light. Staff speaking English or Dutch would be great!',
   },
   {
@@ -75,33 +75,33 @@ export function ChatPanel({
   return (
     <section
       aria-label="Travel assistant conversation"
-      className="flex h-[480px] flex-col rounded-xl border border-zinc-200 bg-white lg:sticky lg:top-[76px] lg:h-[calc(100vh-116px)] lg:min-h-[540px] lg:max-h-[760px]"
+      className="flex h-[480px] flex-col rounded-xl border border-stone-200 bg-white lg:sticky lg:top-[72px] lg:h-[calc(100vh-148px)] lg:min-h-[500px] lg:max-h-[720px]"
     >
-      {/* Workspace extraction mode bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3">
-        <div>
-          <h2 className="font-display text-sm font-semibold text-zinc-950">
-            Natural-Language Assistant
+      {/* Header & Provider Selector */}
+      <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-sm font-semibold text-stone-950">
+            Stay Assistant
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="truncate text-[11px] text-stone-500">
             {providerMode === 'gemini'
-              ? `Free-tier ${geminiModel} · Structured extraction`
-              : 'Deterministic fixture parser · Offline test mode'}
+              ? `Free-tier ${geminiModel}`
+              : 'Deterministic Demo Parser'}
           </p>
         </div>
 
         <div
           role="group"
           aria-label="Extraction provider mode"
-          className="flex items-center gap-1 rounded-lg bg-zinc-100 p-1"
+          className="flex shrink-0 items-center gap-0.5 rounded-lg border border-stone-200 bg-stone-100 p-0.5"
         >
           <button
             type="button"
             onClick={() => onChangeProviderMode('gemini')}
             className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               providerMode === 'gemini'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'bg-white text-stone-950 shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
             }`}
           >
             Gemini{geminiConfigured ? '' : ' (No Key)'}
@@ -111,8 +111,8 @@ export function ChatPanel({
             onClick={() => onChangeProviderMode('demo')}
             className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               providerMode === 'demo'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'bg-white text-stone-950 shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
             }`}
           >
             Demo Parser
@@ -120,8 +120,8 @@ export function ChatPanel({
         </div>
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+      {/* Conversation Feed */}
+      <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
         {messages.map((m) => (
           <div
             key={m.id}
@@ -130,16 +130,16 @@ export function ChatPanel({
             }`}
           >
             <div
-              className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+              className={`rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                 m.role === 'user'
-                  ? 'bg-[#0F4C5C] text-white'
-                  : 'border border-zinc-200 bg-zinc-50 text-zinc-800'
+                  ? 'max-w-[88%] rounded-br-sm bg-stone-900 text-stone-50'
+                  : 'max-w-[92%] rounded-bl-sm border border-stone-200/90 bg-[#FAF8F5] text-stone-800'
               }`}
             >
               <p className="whitespace-pre-wrap">{m.text}</p>
             </div>
             {m.role === 'assistant' && m.telemetry && (
-              <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-zinc-400">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-stone-400">
                 <span className="font-mono-nums">{m.telemetry.model}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-nums">{m.telemetry.latencyMs}ms</span>
@@ -155,7 +155,7 @@ export function ChatPanel({
                 {m.intent === 'OUT_OF_SCOPE' && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-amber-700">Out-of-scope redirect</span>
+                    <span className="font-medium text-amber-700">Out-of-scope redirect</span>
                   </>
                 )}
               </div>
@@ -164,24 +164,26 @@ export function ChatPanel({
         ))}
 
         {isSending && (
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F4C5C]" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-stone-500">
+            <Loader2
+              className="h-3.5 w-3.5 animate-spin text-[#C4381C]"
+              aria-hidden="true"
+            />
             <span>Extracting structured search criteria…</span>
           </div>
         )}
 
-        {/* Starter examples when new session */}
         {(messages.length <= 1 || showExamples) && (
-          <div className="border-t border-zinc-100 pt-3">
+          <div className="border-t border-stone-100 pt-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-medium text-zinc-500">
-                Try an assessment scenario
+              <span className="text-xs font-medium text-stone-500">
+                Try a traveler scenario
               </span>
               {messages.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setShowExamples(false)}
-                  className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                  className="text-xs text-stone-500 hover:text-stone-900 cursor-pointer"
                 >
                   Hide
                 </button>
@@ -197,7 +199,7 @@ export function ChatPanel({
                     setShowExamples(false);
                     void onSendMessage(ex.text);
                   }}
-                  className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-zinc-700 transition-colors hover:border-[#0F4C5C]/40 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer"
+                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-stone-700 transition-colors hover:border-[#C4381C]/50 hover:bg-[#FDF6F4] hover:text-stone-950 disabled:opacity-50 cursor-pointer"
                 >
                   {ex.label}
                 </button>
@@ -209,7 +211,6 @@ export function ChatPanel({
         <div ref={bottomRef} />
       </div>
 
-      {/* Error banner */}
       {error && (
         <div
           role="alert"
@@ -232,7 +233,7 @@ export function ChatPanel({
           e.preventDefault();
           void handleSubmit();
         }}
-        className="border-t border-zinc-200 p-3"
+        className="border-t border-stone-200 p-3"
       >
         <label htmlFor="chat-input" className="sr-only">
           Describe your hotel stay or refine filters
@@ -248,25 +249,25 @@ export function ChatPanel({
               void handleSubmit();
             }
           }}
-          placeholder="Describe destination, dates, guests, and preferences… (e.g. 'Also add free parking')"
-          className="w-full resize-none rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#0F4C5C] focus:bg-white focus:outline-none"
+          placeholder="Describe destination, dates, guests, and preferences… (e.g. 'Add free cancellation')"
+          className="w-full resize-none rounded-lg border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#C4381C] focus:bg-white focus:outline-none"
         />
         <div className="mt-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setShowExamples((v) => !v)}
-            className="text-xs font-medium text-zinc-500 hover:text-zinc-900 cursor-pointer"
+            className="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer"
           >
             {showExamples ? 'Hide prompts' : 'Example prompts'}
           </button>
-          <div className="flex items-center gap-2">
-            <span className="hidden text-[11px] text-zinc-400 sm:inline">
-              Enter to send · Shift+Enter newline
+          <div className="flex items-center gap-2.5">
+            <span className="hidden text-[11px] text-stone-400 sm:inline">
+              Enter to send
             </span>
             <button
               type="submit"
               disabled={!draft.trim() || isSending}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C5C] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0B3A46] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#C4381C] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#A62E16] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Send
               <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />

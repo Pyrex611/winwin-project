@@ -1,17 +1,11 @@
-import {
-  AlertCircle,
-  AlertTriangle,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
+import { MapPin, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useState } from 'react';
 import { FILTER_CATALOGUE, getFilterDefinition } from '../shared/catalogue';
+import { resolveDestination, SEEDED_DESTINATIONS } from '../shared/destinations';
 import type {
   AppliedFilter,
   FilterDefinition,
   FilterPriority,
-  FilterScope,
   PatchOperation,
   RangeValue,
   SearchState,
@@ -20,25 +14,22 @@ import type {
 interface FilterPanelProps {
   state: SearchState;
   onPatch: (operations: PatchOperation[]) => Promise<void>;
-  onApply: () => Promise<void>;
   isUpdating: boolean;
-  isApplying: boolean;
 }
-
-const SCOPE_ORDER: FilterScope[] = ['PROPERTY', 'ROOM', 'RATE', 'LOCATION'];
-const SCOPE_TITLES: Record<FilterScope, string> = {
-  PROPERTY: 'Property & Shared Spaces',
-  ROOM: 'Room & Sleep Quality',
-  RATE: 'Pricing & Rate Conditions',
-  LOCATION: 'Location & Proximity',
-  STAY: 'Stay Policies',
-};
 
 const PRIORITY_LABELS: Record<FilterPriority, string> = {
   MUST_HAVE: 'Must have',
   STRONG_PREFERENCE: 'Strong preference',
   PREFERRED: 'Preferred',
   OPTIONAL: 'Optional',
+};
+
+const SCOPE_LABELS: Record<string, string> = {
+  PROPERTY: 'Property',
+  ROOM: 'Room',
+  RATE: 'Rate',
+  LOCATION: 'Location',
+  STAY: 'Stay',
 };
 
 function formatFilterValue(
@@ -71,36 +62,28 @@ function formatFilterValue(
 export function FilterPanel({
   state,
   onPatch,
-  onApply,
   isUpdating,
-  isApplying,
 }: FilterPanelProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [editMin, setEditMin] = useState<string>('');
   const [editMax, setEditMax] = useState<string>('');
 
-  const grouped = SCOPE_ORDER.map((scope) => ({
-    scope,
-    title: SCOPE_TITLES[scope],
-    items: state.filters
-      .map((f, idx) => ({ filter: f, idx }))
-      .filter((entry) => entry.filter.scope === scope),
-  })).filter((g) => g.items.length > 0);
+  const hardFilters = state.filters
+    .map((filter, idx) => ({ filter, idx }))
+    .filter(
+      ({ filter }) =>
+        filter.priority === 'MUST_HAVE' ||
+        filter.priority === 'STRONG_PREFERENCE',
+    );
 
-  const canApply =
-    state.conflicts.length === 0 &&
-    state.missingFields.length === 0 &&
-    !isUpdating &&
-    !isApplying;
-
-  const missingLabels: Record<string, string> = {
-    destination: 'destination',
-    stay: 'exact check-in and check-out dates',
-    stay_year_confirmation: 'confirmation of the inferred year',
-    guests: 'guest count',
-  };
+  const softFilters = state.filters
+    .map((filter, idx) => ({ filter, idx }))
+    .filter(
+      ({ filter }) =>
+        filter.priority === 'PREFERRED' || filter.priority === 'OPTIONAL',
+    );
 
   const pickerCandidates = FILTER_CATALOGUE.filter((def) => {
     const q = pickerQuery.trim().toLowerCase();
@@ -149,39 +132,275 @@ export function FilterPanel({
     };
   }
 
-  return (
-    <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-sm font-semibold text-zinc-950">
-              Active Search Criteria
-            </h2>
-            <span className="font-mono-nums text-xs text-zinc-400">
-              rev {state.revision}
-            </span>
+  function openTokenEditor(idx: number, filter: AppliedFilter) {
+    if (expandedIdx === idx) {
+      setExpandedIdx(null);
+      return;
+    }
+    setExpandedIdx(idx);
+    if (typeof filter.value === 'number') {
+      setEditMin(String(filter.value));
+      setEditMax('');
+    } else if (
+      typeof filter.value === 'object' &&
+      filter.value !== null &&
+      !Array.isArray(filter.value)
+    ) {
+      const r = filter.value as RangeValue;
+      setEditMin(r.min !== undefined ? String(r.min) : '');
+      setEditMax(r.max !== undefined ? String(r.max) : '');
+    } else {
+      setEditMin('');
+      setEditMax('');
+    }
+  }
+
+  function renderFilterCard(filter: AppliedFilter, idx: number, isHard: boolean) {
+    const def = getFilterDefinition(filter.id);
+    const isRangeOrNumber =
+      def?.dataType === 'RANGE' || def?.dataType === 'NUMBER';
+    const isExpanded = expandedIdx === idx;
+
+    return (
+      <div
+        key={`${filter.id}-${idx}`}
+        className={`rounded-lg border transition-colors ${
+          isExpanded
+            ? 'border-stone-400 bg-white'
+            : isHard
+              ? 'border-stone-200 bg-white hover:border-stone-300'
+              : 'border-stone-200/80 bg-[#FAF8F5] hover:border-stone-300'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2 px-3 py-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[13px]">
+              <span className="font-semibold text-stone-900">
+                {def?.label ?? filter.id}
+              </span>
+              <span aria-hidden="true" className="text-stone-300">
+                ·
+              </span>
+              <span className="font-mono-nums text-xs font-semibold text-[#C4381C]">
+                {formatFilterValue(filter, def)}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-stone-500">
+              {SCOPE_LABELS[filter.scope] ?? filter.scope} ·{' '}
+              {PRIORITY_LABELS[filter.priority]}
+              {filter.supportStatus === 'UNSUPPORTED' && (
+                <span className="font-medium text-amber-700"> · Unverified</span>
+              )}
+            </p>
           </div>
-          <p className="text-xs text-zinc-500">
-            Edit values, adjust priority, or add filters from the canonical catalogue.
-          </p>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => openTokenEditor(idx, filter)}
+              aria-expanded={isExpanded}
+              aria-label={`Adjust ${def?.label ?? filter.id}`}
+              className={`rounded px-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                isExpanded
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-500 hover:bg-stone-100 hover:text-stone-900'
+              }`}
+            >
+              {isExpanded ? 'Done' : 'Edit'}
+            </button>
+            <button
+              type="button"
+              disabled={isUpdating}
+              aria-label={`Remove ${def?.label ?? filter.id}`}
+              onClick={() => {
+                if (expandedIdx === idx) setExpandedIdx(null);
+                void onPatch([{ type: 'REMOVE_FILTER', filterId: filter.id }]);
+              }}
+              className="rounded p-1 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline Adjustment Drawer — keeps default view calm & uncluttered */}
+        {isExpanded && (
+          <div className="space-y-2.5 border-t border-stone-200 bg-stone-50/70 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-[11px] font-medium text-stone-600">
+                <span>Priority</span>
+                <select
+                  aria-label={`Priority for ${def?.label ?? filter.id}`}
+                  value={filter.priority}
+                  disabled={isUpdating}
+                  onChange={(e) =>
+                    void onPatch([
+                      {
+                        type: 'UPDATE_FILTER',
+                        filter: {
+                          ...filter,
+                          priority: e.target.value as FilterPriority,
+                          provenance: 'MANUAL',
+                        },
+                      },
+                    ])
+                  }
+                  className="rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800 focus:border-[#C4381C] focus:outline-none"
+                >
+                  {Object.entries(PRIORITY_LABELS).map(([val, lbl]) => (
+                    <option key={val} value={val}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {def?.dataType === 'BOOLEAN' && (
+                <button
+                  type="button"
+                  disabled={isUpdating}
+                  onClick={() =>
+                    void onPatch([
+                      {
+                        type: 'UPDATE_FILTER',
+                        filter: {
+                          ...filter,
+                          value: !Boolean(filter.value),
+                          sourceText: 'Toggled manually',
+                          provenance: 'MANUAL',
+                        },
+                      },
+                    ])
+                  }
+                  className="rounded border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  Switch to {Boolean(filter.value) ? 'No' : 'Yes'}
+                </button>
+              )}
+            </div>
+
+            {isRangeOrNumber && (
+              <div className="flex flex-wrap items-center gap-2">
+                {def?.dataType === 'RANGE' ? (
+                  <>
+                    <input
+                      type="number"
+                      aria-label={`Minimum ${def.label}`}
+                      placeholder="Min"
+                      value={editMin}
+                      onChange={(e) => setEditMin(e.target.value)}
+                      className="font-mono-nums w-20 rounded border border-stone-300 bg-white px-2 py-1 text-xs focus:border-[#C4381C] focus:outline-none"
+                    />
+                    <span className="text-xs text-stone-400">to</span>
+                    <input
+                      type="number"
+                      aria-label={`Maximum ${def.label}`}
+                      placeholder="Max"
+                      value={editMax}
+                      onChange={(e) => setEditMax(e.target.value)}
+                      className="font-mono-nums w-20 rounded border border-stone-300 bg-white px-2 py-1 text-xs focus:border-[#C4381C] focus:outline-none"
+                    />
+                  </>
+                ) : (
+                  <input
+                    type="number"
+                    aria-label={`Value for ${def?.label}`}
+                    value={editMin}
+                    onChange={(e) => setEditMin(e.target.value)}
+                    className="font-mono-nums w-24 rounded border border-stone-300 bg-white px-2 py-1 text-xs focus:border-[#C4381C] focus:outline-none"
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={isUpdating}
+                  onClick={async () => {
+                    const minNum = editMin !== '' ? Number(editMin) : undefined;
+                    const maxNum = editMax !== '' ? Number(editMax) : undefined;
+                    const nextVal =
+                      def?.dataType === 'RANGE'
+                        ? {
+                            ...(minNum !== undefined ? { min: minNum } : {}),
+                            ...(maxNum !== undefined ? { max: maxNum } : {}),
+                          }
+                        : minNum ?? 0;
+                    const nextOp =
+                      def?.dataType === 'RANGE'
+                        ? minNum !== undefined && maxNum !== undefined
+                          ? 'between'
+                          : maxNum !== undefined
+                            ? 'lte'
+                            : 'gte'
+                        : filter.operator;
+                    await onPatch([
+                      {
+                        type: 'UPDATE_FILTER',
+                        filter: {
+                          id: filter.id,
+                          operator: nextOp,
+                          value: nextVal,
+                          scope: filter.scope,
+                          priority: filter.priority,
+                          sourceText: 'Edited inline',
+                          provenance: 'MANUAL',
+                        },
+                      },
+                    ]);
+                    setExpandedIdx(null);
+                  }}
+                  className="rounded bg-[#C4381C] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#A62E16] cursor-pointer"
+                >
+                  Update
+                </button>
+              </div>
+            )}
+
+            <p className="text-[11px] text-stone-500">
+              {filter.provenance === 'EXTRACTED'
+                ? `Source phrase: "${filter.sourceText}"`
+                : 'Added or modified manually'}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Structured stay filters"
+      className="space-y-4 rounded-xl border border-stone-200 bg-white p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal
+            className="h-4 w-4 text-stone-500"
+            aria-hidden="true"
+          />
+          <h2 className="font-display text-sm font-semibold text-stone-950">
+            Extracted Criteria
+          </h2>
+          <span className="font-mono-nums text-xs text-stone-400">
+            · {state.filters.length}{' '}
+            {state.filters.length === 1 ? 'filter' : 'filters'}
+          </span>
         </div>
 
         <button
           type="button"
           onClick={() => setPickerOpen((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:border-stone-300 hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {pickerOpen ? 'Close picker' : 'Add filter'}
+          <Plus className="h-3.5 w-3.5 text-[#C4381C]" aria-hidden="true" />
+          {pickerOpen ? 'Close catalogue' : 'Add filter'}
         </button>
       </div>
 
-      {/* Inline Add Filter Picker */}
+      {/* Inline Catalogue Picker */}
       {pickerOpen && (
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+        <div className="rounded-lg border border-stone-200 bg-[#FAF8F5] p-3">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-zinc-400"
+              className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-stone-400"
               aria-hidden="true"
             />
             <input
@@ -190,7 +409,7 @@ export function FilterPanel({
               onChange={(e) => setPickerQuery(e.target.value)}
               placeholder="Search 56 canonical filters (e.g. parking, yoga, price, soundproof)…"
               aria-label="Search canonical filter catalogue"
-              className="w-full rounded-md border border-zinc-200 bg-white py-1.5 pr-3 pl-8 text-xs text-zinc-900 focus:border-[#0F4C5C] focus:outline-none"
+              className="w-full rounded-md border border-stone-200 bg-white py-1.5 pr-3 pl-8 text-xs text-stone-900 focus:border-[#C4381C] focus:outline-none"
             />
           </div>
           <div className="mt-2 grid max-h-52 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
@@ -204,328 +423,111 @@ export function FilterPanel({
                   setPickerOpen(false);
                   setPickerQuery('');
                 }}
-                className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-left text-xs hover:border-[#0F4C5C]/50 hover:bg-zinc-50 cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-md border border-stone-200 bg-white px-2.5 py-2 text-left text-xs transition-colors hover:border-[#C4381C]/50 hover:bg-[#FDF6F4] cursor-pointer"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-zinc-900">{def.label}</p>
-                  <p className="truncate text-[11px] text-zinc-500">
+                  <p className="truncate font-medium text-stone-900">{def.label}</p>
+                  <p className="truncate text-[11px] text-stone-500">
                     {def.scope.toLowerCase()} · {def.domain}
                   </p>
                 </div>
-                <Plus className="h-3.5 w-3.5 shrink-0 text-[#0F4C5C]" aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5 shrink-0 text-[#C4381C]" aria-hidden="true" />
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* Scoped Filter Groups */}
-      {grouped.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-zinc-200 py-8 text-center">
-          <p className="text-sm font-medium text-zinc-700">No amenity or rate filters set yet</p>
-          <p className="mt-1 text-xs text-zinc-500">
-            Describe preferences in the assistant on the left or click &ldquo;Add filter&rdquo;.
-          </p>
+      {/* Priority-Tiered Compact Grid or Welcoming Destination Quick-Start */}
+      {state.filters.length === 0 ? (
+        <div className="space-y-3 rounded-lg border border-stone-200/80 bg-[#FAF8F5] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-stone-800">
+                No room or property filters added yet
+              </p>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Describe your trip in the assistant on the left, or pick a curated
+                demo city to stage your destination:
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SEEDED_DESTINATIONS.map((dest) => (
+              <button
+                key={dest.canonicalId}
+                type="button"
+                disabled={isUpdating}
+                onClick={() =>
+                  void onPatch([
+                    {
+                      type: 'SET_DESTINATION',
+                      destination: resolveDestination(dest.label, 'CITY'),
+                    },
+                  ])
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:border-[#C4381C]/50 hover:text-stone-950 cursor-pointer"
+              >
+                <MapPin className="h-3 w-3 text-[#C4381C]" aria-hidden="true" />
+                {dest.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={() =>
+                void onPatch([
+                  {
+                    type: 'SET_DESTINATION',
+                    destination: resolveDestination('Worldwide', 'WORLDWIDE'),
+                  },
+                ])
+              }
+              className="rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:border-[#C4381C]/50 hover:text-stone-950 cursor-pointer"
+            >
+              Worldwide
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
-          {grouped.map((group) => (
-            <div key={group.scope}>
-              <h3 className="mb-2 text-xs font-semibold tracking-tight text-zinc-500">
-                {group.title}
-              </h3>
-              <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-                {group.items.map(({ filter, idx }) => {
-                  const def = getFilterDefinition(filter.id);
-                  const isRangeOrNumber =
-                    def?.dataType === 'RANGE' || def?.dataType === 'NUMBER';
-                  const isEditingThis = editingIndex === idx;
-
-                  return (
-                    <div
-                      key={`${filter.id}-${idx}`}
-                      className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <span className="font-medium text-zinc-900">
-                            {def?.label ?? filter.id}
-                          </span>
-                          <span aria-hidden="true" className="text-zinc-300">
-                            ·
-                          </span>
-                          <span className="font-mono-nums text-xs font-semibold text-[#0F4C5C]">
-                            {formatFilterValue(filter, def)}
-                          </span>
-                          {filter.supportStatus === 'UNSUPPORTED' && (
-                            <>
-                              <span aria-hidden="true" className="text-zinc-300">
-                                ·
-                              </span>
-                              <span className="text-xs font-medium text-amber-700">
-                                Unverified in demo inventory
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-zinc-500">
-                          {filter.provenance === 'EXTRACTED'
-                            ? `From: "${filter.sourceText}"`
-                            : 'Manual selection'}
-                        </p>
-
-                        {isEditingThis && isRangeOrNumber && (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            {def?.dataType === 'RANGE' ? (
-                              <>
-                                <input
-                                  type="number"
-                                  aria-label={`Minimum ${def.label}`}
-                                  placeholder="Min"
-                                  value={editMin}
-                                  onChange={(e) => setEditMin(e.target.value)}
-                                  className="font-mono-nums w-24 rounded border border-zinc-300 px-2 py-1 text-xs"
-                                />
-                                <span className="text-xs text-zinc-400">to</span>
-                                <input
-                                  type="number"
-                                  aria-label={`Maximum ${def.label}`}
-                                  placeholder="Max"
-                                  value={editMax}
-                                  onChange={(e) => setEditMax(e.target.value)}
-                                  className="font-mono-nums w-24 rounded border border-zinc-300 px-2 py-1 text-xs"
-                                />
-                              </>
-                            ) : (
-                              <input
-                                type="number"
-                                aria-label={`Value for ${def?.label}`}
-                                value={editMin}
-                                onChange={(e) => setEditMin(e.target.value)}
-                                className="font-mono-nums w-24 rounded border border-zinc-300 px-2 py-1 text-xs"
-                              />
-                            )}
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const minNum = editMin !== '' ? Number(editMin) : undefined;
-                                const maxNum = editMax !== '' ? Number(editMax) : undefined;
-                                const nextVal =
-                                  def?.dataType === 'RANGE'
-                                    ? {
-                                        ...(minNum !== undefined ? { min: minNum } : {}),
-                                        ...(maxNum !== undefined ? { max: maxNum } : {}),
-                                      }
-                                    : minNum ?? 0;
-                                const nextOp =
-                                  def?.dataType === 'RANGE'
-                                    ? minNum !== undefined && maxNum !== undefined
-                                      ? 'between'
-                                      : maxNum !== undefined
-                                        ? 'lte'
-                                        : 'gte'
-                                    : filter.operator;
-                                await onPatch([
-                                  {
-                                    type: 'UPDATE_FILTER',
-                                    filter: {
-                                      id: filter.id,
-                                      operator: nextOp,
-                                      value: nextVal,
-                                      scope: filter.scope,
-                                      priority: filter.priority,
-                                      sourceText: 'Edited inline',
-                                      provenance: 'MANUAL',
-                                    },
-                                  },
-                                ]);
-                                setEditingIndex(null);
-                              }}
-                              className="rounded bg-[#0F4C5C] px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingIndex(null)}
-                              className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {isRangeOrNumber && !isEditingThis && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingIndex(idx);
-                              if (typeof filter.value === 'number') {
-                                setEditMin(String(filter.value));
-                                setEditMax('');
-                              } else if (
-                                typeof filter.value === 'object' &&
-                                filter.value !== null &&
-                                !Array.isArray(filter.value)
-                              ) {
-                                const r = filter.value as RangeValue;
-                                setEditMin(r.min !== undefined ? String(r.min) : '');
-                                setEditMax(r.max !== undefined ? String(r.max) : '');
-                              }
-                            }}
-                            className="rounded border border-zinc-200 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-50 cursor-pointer"
-                          >
-                            Edit
-                          </button>
-                        )}
-
-                        {def?.dataType === 'BOOLEAN' && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() =>
-                              void onPatch([
-                                {
-                                  type: 'UPDATE_FILTER',
-                                  filter: {
-                                    ...filter,
-                                    value: !Boolean(filter.value),
-                                    sourceText: 'Toggled manually',
-                                    provenance: 'MANUAL',
-                                  },
-                                },
-                              ])
-                            }
-                            className="rounded border border-zinc-200 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-50 cursor-pointer"
-                          >
-                            Flip
-                          </button>
-                        )}
-
-                        <select
-                          aria-label={`Priority for ${def?.label ?? filter.id}`}
-                          value={filter.priority}
-                          disabled={isUpdating}
-                          onChange={(e) =>
-                            void onPatch([
-                              {
-                                type: 'UPDATE_FILTER',
-                                filter: {
-                                  ...filter,
-                                  priority: e.target.value as FilterPriority,
-                                  provenance: 'MANUAL',
-                                },
-                              },
-                            ])
-                          }
-                          className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-700 focus:border-[#0F4C5C] focus:outline-none"
-                        >
-                          {Object.entries(PRIORITY_LABELS).map(([val, lbl]) => (
-                            <option key={val} value={val}>
-                              {lbl}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          disabled={isUpdating}
-                          aria-label={`Remove ${def?.label ?? filter.id}`}
-                          onClick={() =>
-                            void onPatch([{ type: 'REMOVE_FILTER', filterId: filter.id }])
-                          }
-                          className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer"
-                        >
-                          <X className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+          {hardFilters.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-stone-700">
+                  Must-have &amp; Strong Requirements ({hardFilters.length})
+                </h3>
+                <span className="text-[11px] text-stone-400">
+                  Strict offer match
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {hardFilters.map(({ filter, idx }) =>
+                  renderFilterCard(filter, idx, true),
+                )}
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {/* Conflicts Panel */}
-      {state.conflicts.length > 0 && (
-        <div
-          role="alert"
-          className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-3.5"
-        >
-          {state.conflicts.map((conflict) => (
-            <div key={conflict.id} className="space-y-2">
-              <div className="flex items-start gap-2 text-red-900">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="text-xs font-semibold">{conflict.title}</p>
-                  <p className="text-xs text-red-800">{conflict.description}</p>
-                </div>
+          {softFilters.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-stone-700">
+                  Preferences &amp; Bonus Features ({softFilters.length})
+                </h3>
+                <span className="text-[11px] text-stone-400">
+                  Ranked higher when matched
+                </span>
               </div>
-              <div className="flex flex-wrap gap-2 pl-6">
-                {conflict.resolutionOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={isUpdating}
-                    onClick={() => void onPatch(opt.operations)}
-                    className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 text-xs font-medium text-red-900 hover:bg-red-100 cursor-pointer"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {softFilters.map(({ filter, idx }) =>
+                  renderFilterCard(filter, idx, false),
+                )}
               </div>
             </div>
-          ))}
-        </div>
-      )}
-
-      {/* Missing Required Fields Callout */}
-      {state.conflicts.length === 0 && state.missingFields.length > 0 && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            <strong>Required before Apply:</strong> Please provide{' '}
-            {state.missingFields.map((m) => missingLabels[m] ?? m).join(', ')}.
-          </span>
-        </div>
-      )}
-
-      {/* Explicit Apply Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-3">
-        <div className="text-xs text-zinc-500">
-          {canApply ? (
-            <span>
-              Ready to query{' '}
-              <strong className="text-zinc-900">
-                {state.destination?.label}
-              </strong>{' '}
-              ·{' '}
-              <span className="font-mono-nums">
-                {state.stay?.checkIn} → {state.stay?.checkOut}
-              </span>{' '}
-              ·{' '}
-              <span className="font-mono-nums">
-                {state.filters.length} {state.filters.length === 1 ? 'filter' : 'filters'}
-              </span>
-            </span>
-          ) : (
-            <span>Search runs only after validation passes and you click Apply.</span>
           )}
         </div>
-
-        <button
-          type="button"
-          disabled={!canApply}
-          onClick={() => void onApply()}
-          className="rounded-lg bg-[#0F4C5C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0B3A46] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {isApplying ? 'Searching demo inventory…' : 'Apply search'}
-        </button>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

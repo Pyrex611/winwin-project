@@ -169,15 +169,15 @@ export default function App() {
 
   if (isBooting || !state) {
     return (
-      <div className="min-h-screen bg-[#fafafa] text-zinc-950">
+      <div className="min-h-screen bg-[#FAF8F5] text-stone-950">
         <TopBar
           activeView={activeView}
           onSelectView={setActiveView}
           onResetSearch={() => void createNewSession()}
           isResetting={true}
         />
-        <main className="mx-auto max-w-[1440px] px-4 py-12 text-center text-sm text-zinc-500 sm:px-6">
-          Initializing search session…
+        <main className="mx-auto max-w-[1440px] px-4 py-12 text-center text-sm text-stone-500 sm:px-6">
+          Initializing stay search workspace…
         </main>
       </div>
     );
@@ -188,7 +188,7 @@ export default function App() {
     lastSearch !== null && lastSearch.appliedRevision !== state.revision;
 
   return (
-    <div id="top" className="min-h-screen bg-[#fafafa] text-zinc-950">
+    <div id="top" className="min-h-screen bg-[#FAF8F5] text-stone-950">
       <TopBar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -200,17 +200,17 @@ export default function App() {
         <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <h1 className="font-display text-xl font-bold tracking-tight text-zinc-950">
-                Conversational Hotel Search
+              <h1 className="font-display text-xl font-bold tracking-tight text-stone-950">
+                Natural-Language Stay Search
               </h1>
-              <p className="text-xs text-zinc-500">
-                Demo inventory · Criteria are validated deterministically before any
-                search runs.
+              <p className="text-xs text-stone-500">
+                Describe what matters · Review structured criteria · Apply against
+                authoritative demo inventory
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[430px_1fr]">
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[410px_1fr]">
             <ChatPanel
               messages={messages}
               providerMode={providerMode}
@@ -223,19 +223,19 @@ export default function App() {
               onDismissError={() => setChatError(null)}
             />
 
-            <div className="space-y-5">
+            <div className="space-y-4">
               <StaySummaryBar
-                state={state}
-                onPatch={handlePatch}
-                isUpdating={isUpdating}
-              />
-
-              <FilterPanel
                 state={state}
                 onPatch={handlePatch}
                 onApply={handleApply}
                 isUpdating={isUpdating}
                 isApplying={isApplying}
+              />
+
+              <FilterPanel
+                state={state}
+                onPatch={handlePatch}
+                isUpdating={isUpdating}
               />
 
               {lastSearch && (
