@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "LoomStay",
+  "description": "Natural-language hotel search assistant translating traveler requests into validated, scope-aware structured filters backed by deterministic search.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
